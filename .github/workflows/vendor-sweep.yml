@@ -7,7 +7,7 @@ name: Vendor Sweep (Mapbox)
 
 on:
   schedule:
-    - cron: '0 9 1 1-11/2 * *' # 09:00 UTC on day 1 of odd months
+    - cron: '0 9 1 1-11/2 *' # 09:00 UTC on day 1 of odd months
   workflow_dispatch:
 
 permissions:

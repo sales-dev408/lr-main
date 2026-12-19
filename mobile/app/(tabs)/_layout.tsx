@@ -14,6 +14,7 @@ export default function TabLayout() {
         tabBar={() => null}
       >
         <Tabs.Screen name="index" options={{ title: 'Home' }} />
+        <Tabs.Screen name="search" options={{ title: 'Search' }} />
         <Tabs.Screen name="events" options={{ title: 'Events' }} />
         <Tabs.Screen name="sports" options={{ title: 'Sports' }} />
         <Tabs.Screen name="restaurants" options={{ title: 'Restaurants & Bars' }} />

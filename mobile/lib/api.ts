@@ -48,12 +48,17 @@ export function inferVendorType(value: unknown): string | null {
   const raw = value.trim();
   if (!raw) return null;
   const lower = raw.toLowerCase();
-  if (lower === 'restaurant' || lower === 'bar' || lower === 'cafe' || lower === 'other' || lower === 'beauty' || lower === 'boutique' || lower === 'services') return lower;
-  if (/(beauty|barber|salon|nail|lash|brow|spa\b|hair)/i.test(raw)) return 'beauty';
-  if (/boutique/i.test(raw)) return 'boutique';
-  if (/(bar|pub|brew|tavern|lounge|cocktail|wine|beer|rooftop|live music)/i.test(raw)) return 'bar';
-  if (/(caf|coffee)/i.test(raw)) return 'cafe';
-  if (/(convenience|market|store|retail|shop|sport|entertainment|music)/i.test(raw)) return 'other';
+  const first = lower.split('/')[0]?.trim() ?? lower;
+  if (lower === 'restaurant' || lower === 'bar' || lower === 'cafe' || lower === 'other' || lower === 'beauty' || lower === 'boutique') return lower;
+  if (lower === 'services') return 'other';
+  if (/^pharmacy(\/|$)/i.test(lower)) return 'beauty';
+  if (/(grocery|supermarket|convenience|food & drug|whole foods|farmers'? market|marketplace|liquor\/convenience)/i.test(lower)) return 'other';
+  if (/(beauty|barber|salon|nail|lash|brow\b|spa\b|hair|tattoo|piercing|wellness|fitness|gym\b|yoga|pilates|massage|chiropract|dental|optical|eyecare|vision care|medical clinic|urgent care|health)/i.test(first)) return 'beauty';
+  if (/(caf[eé]|coffee|espresso|tea\b|boba|bagel|juice|smoothie|bakery|doughnut|donut|dessert|ice cream)/i.test(first)) return 'cafe';
+  if (/^(bar\b|pub\b|brewery|brewpub|cidery|cocktail|sports bar|wine bar|rooftop bar|beer|irish pub|gastropub|speakeasy|nightclub|hookah)/i.test(first)) return 'bar';
+  if (/(restaurant|dining|small plates|grill|pizza|mexican|taco|burger|bbq|breakfast|brunch|diner|sandwich|sushi|ramen|pho\b|thai|italian|chinese|japanese|korean|indian|mediterranean|seafood|steak|wing|deli|eatery|kitchen|bistro|poke|vegan|southern|vietnamese|filipino|hawaiian|latin|american|british|cuban|chicken|fast[- ]casual|fast food|quick service)/i.test(lower) || first === 'asian') return 'restaurant';
+  if (!/(arcade|entertainment|theater|recreation|repair|alterations|printshop|letterpress|framing)/i.test(lower) && /(boutique|apparel|clothing|jewelry|eyewear|gift|books\b|bookstore|florist|flowers?\b|home d[eé]cor|antiques?|vintage|thrift|shoes?\b|fashion|accessories|sporting goods|records?|comics?|collectibles|toys?\b|pet supplies|crafts|specialty retail|^shopping$|^specialty$|used books|sports apparel)/i.test(lower)) return 'boutique';
+  if (/(convenience|market|store|retail|shop|sport|entertainment|music|service|venue|museum|office|civic|school|university|theater|arcade|bowling)/i.test(lower)) return 'other';
   return 'restaurant';
 }
 

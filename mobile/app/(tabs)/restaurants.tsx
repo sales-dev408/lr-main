@@ -12,6 +12,8 @@ export default function RestaurantsScreen() {
         layout: 'restaurants',
         vendorTypes: ['restaurant', 'bar', 'cafe'],
         cuisineFilter: true,
+        searchHint: 'Try "pizza", "sushi", or "cocktails"',
+        typeLabel: 'Dining Type',
         typeOptions: [
           { label: 'All', types: null, aliases: ['Bars & Restaurants'] },
           { label: 'Restaurant', types: ['restaurant'] },

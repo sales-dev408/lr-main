@@ -1,7 +1,7 @@
 {
   "name": "mobile",
   "main": "expo-router/entry",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
     "@callstack/liquid-glass": "^0.8.1",
@@ -25,11 +25,12 @@
     "expo-symbols": "~57.0.3",
     "expo-updates": "~57.0.26",
     "mapbox-gl": "^3.28.0",
-    "node-forge": "file:vendor/node-forge-1.4.1.tgz",
-    "posthog-react-native": "^4.85.1",
+    "node-forge": "1.4.4",
+    "posthog-react-native": "^4.86.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-app-clip": "^0.9.3",
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
@@ -69,10 +70,15 @@
     "@rnmapbox/maps": {
       "mapbox-gl": "$mapbox-gl"
     },
-    "minimatch": "^11.0.1",
-    "glob": "^14.0.2",
+    "minimatch": "11.0.10",
+    "glob": "14.0.6",
     "deepmerge": "4.1.2",
-    "zod": "^4.6.6"
+    "zod": "^4.6.6",
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.1",
+    "terser": "^5.51.4",
+    "css-select": "^7.0.0",
+    "css-what": "^8.1.0"
   },
   "private": true,
   "allowScripts": {

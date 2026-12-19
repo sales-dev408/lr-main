@@ -5,7 +5,7 @@ import { useAppTheme } from '@/lib/appTheme';
 import { useLegalAcceptance } from '@/lib/legalAcceptance';
 
 export default function IndexScreen() {
-  const appTheme = useAppTheme();
+  useAppTheme();
   const legal = useLegalAcceptance();
   const [entered, setEntered] = useState(false);
 

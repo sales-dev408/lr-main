@@ -1,5 +1,5 @@
 // Vendor health sweep: checks every approved vendor against the Mapbox
-// Places/Geocoding API. A vendor is flagged "possibly closed" when no POI
+// Search Box API. A vendor is flagged "possibly closed" when no POI
 // matching its name exists near its coordinates. For each closed candidate it
 // finds a nearby open replacement of a similar category. Emits:
 //   out/report.md          — human-readable report
@@ -32,13 +32,33 @@ const meters = (lat1, lon1, lat2, lon2) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sql = (s) => (s == null ? 'NULL' : `'${String(s).replace(/'/g, "''")}'`);
 
+// Search Box API — its POI index covers far more local businesses than the
+// legacy geocoding/v5 endpoint, which missed most Phoenix vendors entirely.
 async function geocode(query, proximity) {
-  const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json`
-    + `?access_token=${MAPBOX_ACCESS_TOKEN}&limit=3&country=US&types=poi,address`
+  const url = `https://api.mapbox.com/search/searchbox/v1/forward?q=${encodeURIComponent(query)}`
+    + `&access_token=${MAPBOX_ACCESS_TOKEN}&limit=3&country=US&types=poi`
     + (proximity ? `&proximity=${proximity.lng},${proximity.lat}` : '');
   const res = await fetch(url);
-  if (!res.ok) return [];
-  return (await res.json()).features || [];
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Mapbox search failed (${res.status}): ${detail.slice(0, 160)}`);
+  }
+  return ((await res.json()).features || []).map((f) => ({
+    text: f.properties?.name,
+    place_name: f.properties?.full_address ?? f.properties?.place_formatted ?? f.properties?.name,
+    center: f.geometry?.coordinates,
+  }));
+}
+
+// Fail fast when the token is missing/expired. Treating auth failures as an
+// empty result set previously made every vendor look "possibly closed".
+async function validateMapboxToken() {
+  try {
+    await geocode('Phoenix Arizona', { lat: 33.448, lng: -112.074 });
+  } catch (error) {
+    console.error(`Mapbox token validation failed: ${error.message}`);
+    process.exit(1);
+  }
 }
 
 // Is this vendor still operating? Search for the business name near its
@@ -71,6 +91,8 @@ async function findReplacement(v, anchor) {
   }
   return null;
 }
+
+await validateMapboxToken();
 
 const client = new pg.Client({ connectionString: DATABASE_URL, ssl: { rejectUnauthorized: false } });
 await client.connect();

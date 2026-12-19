@@ -18,7 +18,9 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_BASE_URL": "https://okbolfpndeakmchpznmt.supabase.co/functions/v1/router"
+        "EXPO_PUBLIC_API_BASE_URL": "https://okbolfpndeakmchpznmt.supabase.co/functions/v1/router",
+        "APP_CLIP": "1",
+        "EXPO_NO_CAPABILITY_SYNC": "1"
       },
       "channel": "preview"
     },
@@ -35,7 +37,9 @@
         "EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN_ANDROID": "pk.eyJ1Ijoic2FsZXMtZGV2MTIzIiwiYSI6ImNtc2kyYmJiOTA2d24yeG4xemxya3ZyNzYifQ.CynLROdxurBurDNpKJTfFQ",
         "EXPO_PUBLIC_MAPBOX_STYLE_URL": "mapbox://styles/mapbox/streets-v12",
         "EXPO_PUBLIC_MAPBOX_STYLE_URL_IOS": "mapbox://styles/mapbox/streets-v12",
-        "EXPO_PUBLIC_MAPBOX_STYLE_URL_ANDROID": "mapbox://styles/mapbox/streets-v12"
+        "EXPO_PUBLIC_MAPBOX_STYLE_URL_ANDROID": "mapbox://styles/mapbox/streets-v12",
+        "APP_CLIP": "1",
+        "EXPO_NO_CAPABILITY_SYNC": "1"
       },
       "channel": "production"
     },

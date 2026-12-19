@@ -17,10 +17,16 @@ type NavItem = {
   href: `/${string}`;
 };
 
+// Home and Search live as quick-action icon buttons at the top of the panel
+// instead of list rows, which keeps the tab list focused on content sections.
+const QUICK_ACTIONS: NavItem[] = [
+  { key: 'index', label: 'Home', icon: '⌂', href: '/' },
+  { key: 'search', label: 'Search', icon: '⌕', href: '/search' },
+];
+
 // Sidebar order per the restructure brief: the divider line between the main
 // directory sections and the informational/settings entries is intentional.
 const PRIMARY_ITEMS: NavItem[] = [
-  { key: 'index', label: 'Home', icon: '⌂', href: '/' },
   { key: 'events', label: 'Events', icon: '★', href: '/events' },
   { key: 'sports', label: 'Sports', icon: '🏀', href: '/sports' },
   { key: 'restaurants', label: 'Restaurants & Bars', icon: '🍽', href: '/restaurants' },
@@ -127,6 +133,39 @@ export function CollapsibleSidebar() {
         <Text style={{ color: colors.muted, fontSize: 12 * effectiveScale }} allowFontScaling={false}>
           Your guide to the Valley Metro Area
         </Text>
+      </View>
+
+      <View style={styles.quickRow}>
+        {QUICK_ACTIONS.map((item) => {
+          const tab = tabFor(item.key);
+          const active = activeKey === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              onPress={() => go(item)}
+              accessibilityRole="button"
+              accessibilityLabel={item.label}
+              accessibilityState={{ selected: active }}
+              style={({ pressed }) => [
+                styles.quickButton,
+                {
+                  borderColor: active ? colors.accent : colors.border,
+                  backgroundColor: active ? colors.brand + '14' : pressed ? colors.brand + '0d' : 'transparent',
+                },
+              ]}
+            >
+              <LinearGradient colors={tab.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.quickIcon}>
+                <Text style={styles.navIconText} allowFontScaling={false}>{item.icon}</Text>
+              </LinearGradient>
+              <Text
+                style={{ color: active ? colors.brand : colors.ink, fontSize: 12 * effectiveScale, fontWeight: active ? '800' : '600' }}
+                allowFontScaling={false}
+              >
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 10 }}>
@@ -272,6 +311,30 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 2,
+  },
+  quickButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  quickIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },

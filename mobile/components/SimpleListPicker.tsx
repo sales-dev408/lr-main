@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LiquidGlassView, isLiquidGlassSupported } from '@callstack/liquid-glass';
 import { useThemeColors } from '@/lib/useThemeColors';
@@ -9,9 +9,9 @@ import { useDynamicType } from '@/lib/dynamicType';
 export type SimpleListPickerEntry = { value: string; label: string; count: number };
 
 /**
- * Flat-list dropdown modal used for simple single-value filters (e.g. city,
- * sport, event type). Visually and behaviorally matches StopPicker so filter
- * dropdowns feel consistent across the app.
+ * Anchored dropdown for single-value filters. The trigger stays compact
+ * ("LABEL: Value ▾") and the option panel floats directly beneath it instead
+ * of opening as a centered modal, so filter controls feel like dropdowns.
  */
 export function SimpleListPicker({
   entries,
@@ -33,57 +33,72 @@ export function SimpleListPicker({
   const colors = useThemeColors();
   const { effectiveScale } = useDynamicType();
   const { scheme } = useAppColorScheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const triggerRef = useRef<View>(null);
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState({ x: 0, y: 0, width: 0, height: 0 });
 
   const total = useMemo(() => entries.reduce((sum, entry) => sum + entry.count, 0), [entries]);
   const selectedEntry = useMemo(() => entries.find((e) => e.value === selected), [entries, selected]);
+  const hasSelection = Boolean(selectedEntry);
+  const dark = scheme === 'dark';
+
+  function openDropdown() {
+    triggerRef.current?.measureInWindow((x, y, width, height) => {
+      setAnchor({ x, y, width, height });
+      setOpen(true);
+    });
+  }
 
   function select(value: string) {
     setOpen(false);
     onSelect(value);
   }
 
-  const modalContent = (
-    <>
-      <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-        <Text style={{ color: colors.ink, fontSize: 18 * effectiveScale, fontWeight: '700' }} allowFontScaling={false}>
-          {label}
-        </Text>
-        <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale }} allowFontScaling={false}>
-          {total} {itemNoun}
-          {total === 1 ? '' : 's'}
-        </Text>
-      </View>
-      <ScrollView contentContainerStyle={{ paddingBottom: 12 }}>
-        {showAll ? (
-          <Pressable
-            onPress={() => select('')}
-            accessibilityRole="button"
-            accessibilityLabel={allLabel}
-            style={({ pressed }) => ({
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              paddingHorizontal: 16,
-              paddingVertical: 12,
-              backgroundColor: pressed || selected === '' ? colors.brand + '12' : 'transparent',
-            })}
+  const panelWidth = Math.max(anchor.width, 240);
+  const spaceBelow = windowHeight - (anchor.y + anchor.height) - 24;
+  const openAbove = spaceBelow < 220 && anchor.y > spaceBelow;
+  const panelMaxHeight = Math.min(320, openAbove ? anchor.y - 24 : spaceBelow);
+  const panelTop = openAbove ? Math.max(anchor.y - panelMaxHeight - 6, 12) : anchor.y + anchor.height + 6;
+
+  const listContent = (
+    <ScrollView bounces={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingVertical: 4 }}>
+      {showAll ? (
+        <Pressable
+          onPress={() => select('')}
+          accessibilityRole="button"
+          accessibilityLabel={allLabel}
+          accessibilityState={{ selected: !hasSelection }}
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+            backgroundColor: pressed ? colors.brand + '12' : 'transparent',
+          })}
+        >
+          <Text
+            style={{ color: !hasSelection ? colors.brand : colors.ink, fontSize: 15 * effectiveScale, flex: 1, fontWeight: !hasSelection ? '700' : '500' }}
+            allowFontScaling={false}
           >
-            <Text style={{ color: colors.ink, fontSize: 15 * effectiveScale, flex: 1, fontWeight: selected === '' ? '700' : '400' }} allowFontScaling={false}>
-              {allLabel}
-            </Text>
-            <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale }} allowFontScaling={false}>
-              {total}
-            </Text>
-          </Pressable>
-        ) : null}
-        {entries.map((entry) => (
+            {allLabel}
+          </Text>
+          <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale }} allowFontScaling={false}>
+            {total}
+          </Text>
+        </Pressable>
+      ) : null}
+      {entries.map((entry) => {
+        const active = selected === entry.value;
+        return (
           <Pressable
             key={entry.value}
             onPress={() => select(entry.value)}
             accessibilityRole="button"
             accessibilityLabel={`${entry.label}, ${entry.count} ${itemNoun}${entry.count === 1 ? '' : 's'}`}
+            accessibilityState={{ selected: active }}
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',
@@ -91,11 +106,11 @@ export function SimpleListPicker({
               gap: 12,
               paddingHorizontal: 16,
               paddingVertical: 12,
-              backgroundColor: pressed || selected === entry.value ? colors.brand + '12' : 'transparent',
+              backgroundColor: pressed ? colors.brand + '12' : 'transparent',
             })}
           >
             <Text
-              style={{ color: colors.ink, fontSize: 15 * effectiveScale, flex: 1, fontWeight: selected === entry.value ? '700' : '400' }}
+              style={{ color: active ? colors.brand : colors.ink, fontSize: 15 * effectiveScale, flex: 1, fontWeight: active ? '700' : '500' }}
               allowFontScaling={false}
             >
               {entry.label}
@@ -104,68 +119,87 @@ export function SimpleListPicker({
               {entry.count}
             </Text>
           </Pressable>
-        ))}
-      </ScrollView>
-    </>
+        );
+      })}
+    </ScrollView>
   );
 
   return (
     <View>
-      <Pressable
-        onPress={() => setOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        disabled={entries.length === 0}
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          borderWidth: 1,
-          borderColor: colors.border,
-          borderRadius: 14,
-          paddingHorizontal: 14,
-          paddingVertical: 11,
-          backgroundColor: colors.panel,
-          opacity: entries.length === 0 ? 0.5 : 1,
-        }}
-      >
-        <Text style={{ color: colors.ink, fontSize: 15 * effectiveScale }} allowFontScaling={false}>
-          {selectedEntry ? `${label}: ${selectedEntry.label}` : label}
-        </Text>
-        <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
-          {entries.length} ▾
-        </Text>
-      </Pressable>
+      <View ref={triggerRef} collapsable={false}>
+        <Pressable
+          onPress={openDropdown}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${selectedEntry?.label ?? allLabel}`}
+          disabled={entries.length === 0}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            borderWidth: 1,
+            borderColor: hasSelection ? colors.brand : colors.border,
+            borderRadius: 14,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            backgroundColor: hasSelection ? colors.brandSoft : colors.panel,
+            opacity: entries.length === 0 ? 0.5 : 1,
+          }}
+        >
+          <Text style={{ color: colors.muted, fontSize: 11 * effectiveScale, fontWeight: '700', letterSpacing: 0.6 }} allowFontScaling={false}>
+            {label.toUpperCase()}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
+            <Text
+              numberOfLines={1}
+              style={{ color: hasSelection ? colors.brand : colors.ink, fontSize: 14 * effectiveScale, fontWeight: '600' }}
+              allowFontScaling={false}
+            >
+              {selectedEntry?.label ?? allLabel}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 12 * effectiveScale }} allowFontScaling={false}>
+              {open ? '▴' : '▾'}
+            </Text>
+          </View>
+        </Pressable>
+      </View>
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable
-          onPress={() => setOpen(false)}
-          accessibilityLabel={`Close ${label.toLowerCase()} list`}
-          style={{ flex: 1, backgroundColor: '#0b1a2c99', justifyContent: 'center', padding: 20 }}
-        >
+        <View style={{ flex: 1 }}>
           <Pressable
-            onPress={() => undefined}
+            onPress={() => setOpen(false)}
+            accessibilityLabel={`Close ${label.toLowerCase()} list`}
+            style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+          />
+          <View
             style={{
-              maxHeight: '80%',
-              borderRadius: colors.radius,
-              borderWidth: 1,
-              borderColor: colors.border,
+              position: 'absolute',
+              top: panelTop,
+              left: anchor.x,
+              width: panelWidth,
+              maxHeight: panelMaxHeight,
+              borderRadius: 16,
               overflow: 'hidden',
+              borderWidth: 1,
+              borderColor: dark ? 'rgba(255,255,255,0.22)' : colors.border,
+              // Android gets no real blur, so the fallback needs near-opaque
+              // alpha to stay readable over page content.
+              backgroundColor: Platform.OS === 'android' || !isLiquidGlassSupported
+                ? dark
+                  ? 'rgba(28,25,23,0.97)'
+                  : 'rgba(255,255,255,0.97)'
+                : 'transparent',
+              ...colors.shadow,
             }}
           >
             {isLiquidGlassSupported ? (
-              <LiquidGlassView effect="regular" colorScheme={scheme} style={{ flexShrink: 1 }}>
-                {modalContent}
-              </LiquidGlassView>
+              <LiquidGlassView effect="regular" colorScheme={scheme} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
             ) : Platform.OS === 'ios' ? (
-              <BlurView intensity={100} tint={scheme} style={{ flexShrink: 1 }}>
-                {modalContent}
-              </BlurView>
-            ) : (
-              <View style={{ backgroundColor: colors.panel, flexShrink: 1 }}>{modalContent}</View>
-            )}
-          </Pressable>
-        </Pressable>
+              <BlurView intensity={90} tint={scheme} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+            ) : null}
+            {listContent}
+          </View>
+        </View>
       </Modal>
     </View>
   );

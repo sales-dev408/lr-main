@@ -5,6 +5,7 @@ import { AppButton, Banner, BrandHeader, Card, Screen, SectionTitle } from '@/co
 import { AdBanner } from '@/components/AdBanner';
 import { getLocalRedemptions, toLocalAnalytics } from '@/lib/localStats';
 import { useAppColorScheme } from '@/lib/colorScheme';
+import { useAppTheme } from '@/lib/appTheme';
 import { PRIVACY_URL, TERMS_URL, EULA_URL, WEBSITE_URL } from '@/lib/theme';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType, TEXT_SCALE_OPTIONS } from '@/lib/dynamicType';
@@ -20,6 +21,7 @@ export default function SettingsScreen() {
   const colors = useThemeColors();
   const { scheme, setScheme, highContrast, setHighContrast } = useAppColorScheme();
   const { effectiveScale, textScale, setTextScale } = useDynamicType();
+  const { nbaAllStarEnabled, setNbaAllStarEnabled } = useAppTheme();
   const [analytics, setAnalytics] = useState<UserAnalytics | null>(null);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
 
@@ -74,6 +76,13 @@ export default function SettingsScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
             <Text style={{ color: colors.ink, fontSize: 16 * effectiveScale }} allowFontScaling={false}>High contrast mode</Text>
             <Switch value={highContrast} onValueChange={setHighContrast} trackColor={{ false: colors.border, true: colors.brand }} thumbColor="#fff" accessibilityLabel="Toggle high contrast mode" />
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={{ color: colors.ink, fontSize: 16 * effectiveScale }} allowFontScaling={false}>NBA All-Star mode</Text>
+              <Text style={{ color: colors.muted, fontSize: 12 * effectiveScale }} allowFontScaling={false}>Phoenix purple and orange theme with All-Star guide content</Text>
+            </View>
+            <Switch value={nbaAllStarEnabled} onValueChange={(on) => void setNbaAllStarEnabled(on)} trackColor={{ false: colors.border, true: colors.brand }} thumbColor="#fff" accessibilityLabel="Toggle NBA All-Star mode" />
           </View>
         </Card>
 

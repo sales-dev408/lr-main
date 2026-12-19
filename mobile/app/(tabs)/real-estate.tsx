@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Linking, Text, useWindowDimensions, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import { AppButton, Banner, BrandHeader, Card, Pill, Screen, SectionTitle } from '@/components/Ui';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, SectionTitle } from '@/components/Ui';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
 import { listRealEstate } from '@/lib/api';
+import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { RealEstateRecord } from '@/lib/types';
@@ -123,7 +124,10 @@ export default function RealEstateScreen() {
   const { width } = useWindowDimensions();
   const imageHeight = Math.min(240, Math.max(150, width * 0.45));
   const listRef = useRef<FlatList<RealEstateRecord>>(null);
+  const searchParams = useLocalSearchParams<{ q?: string }>();
   const [listings, setListings] = useState<RealEstateRecord[]>([]);
+  const [search, setSearch] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -151,11 +155,29 @@ export default function RealEstateScreen() {
     }, []),
   );
 
+  // Sync the ?q= deep-link param into the search box by adjusting state during
+  // render — React's recommended alternative to syncing in an effect.
+  const [lastQueryParam, setLastQueryParam] = useState<string | undefined>(undefined);
+  if (typeof searchParams.q === 'string' && searchParams.q !== lastQueryParam) {
+    setLastQueryParam(searchParams.q);
+    setSearch(searchParams.q);
+    setSearchTerm(searchParams.q);
+  }
+
+  const filteredListings = useMemo(() => {
+    if (!searchTerm.trim()) return listings;
+    return listings
+      .map((listing) => ({ listing, score: searchScore([listing.title, listing.description, listing.propertyType, listing.station, listing.address, listing.city], searchTerm) }))
+      .filter((row): row is { listing: RealEstateRecord; score: number } => row.score !== null)
+      .sort((a, b) => a.score - b.score)
+      .map((row) => row.listing);
+  }, [listings, searchTerm]);
+
   return (
     <Screen>
       <FlatList
         ref={listRef}
-        data={listings}
+        data={filteredListings}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => <ListingCard listing={item} imageHeight={imageHeight} />}
         contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingTop: 4 }}
@@ -165,6 +187,20 @@ export default function RealEstateScreen() {
           <View style={{ gap: 14 }}>
             <BrandHeader subtitle="Real Estate" />
             <SectionTitle title="Homes & property near the rail" subtitle="Listings along the Valley Metro corridor" />
+            <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <FieldInput
+                  placeholder="Search real estate…"
+                  value={search}
+                  onChangeText={(text) => { setSearch(text); setSearchTerm(text); }}
+                  onSubmitEditing={() => setSearchTerm(search.trim())}
+                  returnKeyType="search"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                />
+              </View>
+              <AppButton variant="primary" onPress={() => setSearchTerm(search.trim())}>Search</AppButton>
+            </View>
           </View>
         }
         ListEmptyComponent={

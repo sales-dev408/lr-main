@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Linking, Platform, RefreshControl, Text, useWindowDimensions, View } from 'react-native';
-import { Link, useFocusEffect } from 'expo-router';
-import { AppButton, Banner, BrandHeader, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
+import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { AppButton, Banner, BrandHeader, FieldInput, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
 import { SimpleListPicker } from '@/components/SimpleListPicker';
 import { getEvents } from '@/lib/api';
+import { searchScore } from '@/lib/search';
 // Automatic event notifications disabled - only admin can manually trigger push notifications
 // import { scheduleEventNotifications } from '@/lib/notifications';
 import { useThemeColors } from '@/lib/useThemeColors';
@@ -95,7 +96,10 @@ export default function EventsScreen() {
   const colors = useThemeColors();
   const { effectiveScale } = useDynamicType();
   const { width } = useWindowDimensions();
+  const searchParams = useLocalSearchParams<{ q?: string }>();
   const [items, setItems] = useState<RssEvent[]>([]);
+  const [search, setSearch] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,6 +158,15 @@ export default function EventsScreen() {
     }, []),
   );
 
+  // Sync the ?q= deep-link param into the search box by adjusting state during
+  // render — React's recommended alternative to syncing in an effect.
+  const [lastQueryParam, setLastQueryParam] = useState<string | undefined>(undefined);
+  if (typeof searchParams.q === 'string' && searchParams.q !== lastQueryParam) {
+    setLastQueryParam(searchParams.q);
+    setSearch(searchParams.q);
+    setSearchTerm(searchParams.q);
+  }
+
   async function onRefresh() {
     setRefreshing(true);
     await load();
@@ -208,6 +221,7 @@ export default function EventsScreen() {
       if (cityFilter && (e.city ?? '').trim().toLowerCase() !== cityFilter.toLowerCase()) return false;
       if (sportFilter && (e.sport ?? '').trim().toLowerCase() !== sportFilter.toLowerCase()) return false;
       if (typeFilter && (e.eventType ?? '').trim().toLowerCase() !== typeFilter.toLowerCase()) return false;
+      if (searchTerm.trim() && searchScore([e.title, e.description, e.city, e.sport, e.eventType, e.sourceName], searchTerm) === null) return false;
       return true;
     });
     
@@ -215,7 +229,7 @@ export default function EventsScreen() {
     filtered = filterByViewMode(filtered, viewMode);
     
     return filtered;
-  }, [items, cityFilter, sportFilter, typeFilter, viewMode]);
+  }, [items, cityFilter, sportFilter, typeFilter, viewMode, searchTerm]);
 
   const hasActiveFilters = !!(cityFilter || sportFilter || typeFilter);
   const activeFilterCount = (cityFilter ? 1 : 0) + (sportFilter ? 1 : 0) + (typeFilter ? 1 : 0);
@@ -228,6 +242,20 @@ export default function EventsScreen() {
           <AppButton variant="secondary">🌵 Events Around Arizona →</AppButton>
         </Link>
         <GlassCard>
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 10 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <FieldInput
+                placeholder="Search events…"
+                value={search}
+                onChangeText={(text) => { setSearch(text); setSearchTerm(text); }}
+                onSubmitEditing={() => setSearchTerm(search.trim())}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+            </View>
+            <AppButton variant="primary" onPress={() => setSearchTerm(search.trim())}>Search</AppButton>
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <SectionTitle
               title="Filter events"
@@ -294,7 +322,7 @@ export default function EventsScreen() {
         </GlassCard>
       </View>
     ),
-    [cityOptions, sportOptions, typeOptions, cityFilter, sportFilter, typeFilter, hasActiveFilters, activeFilterCount, viewMode, filtersOpen],
+    [cityOptions, sportOptions, typeOptions, cityFilter, sportFilter, typeFilter, hasActiveFilters, activeFilterCount, viewMode, filtersOpen, search],
   );
 
   const renderItem = useCallback(

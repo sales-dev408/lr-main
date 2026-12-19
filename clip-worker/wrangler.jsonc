@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lrclip",
+  "main": "src/index.ts",
+  "account_id": "88b95291d33d8ca1c4957161dcd04591",
+  "compatibility_date": "2024-11-01",
+
+  // Static assets (Phoenix skyline hero + LR logo) served straight from the
+  // edge so the worker response stays small — the fallback page references
+  // /clip-hero.jpg and /lr-logo.png.
+  "assets": { "directory": "./public" },
+
+  "vars": {
+    // App Store Connect app id — fill in once the app listing exists
+    // (matches eas.json submit.ios.ascAppId). Until then the page's
+    // "Get the App" buttons link to WEBSITE_URL instead.
+    "APP_STORE_ID": "",
+    // Apple Developer Team ID (matches eas.json submit.ios.appleTeamId).
+    "APPLE_TEAM_ID": "UWG9ZHJ599",
+    // App Clip bundle id = <ios.bundleIdentifier> + "." + bundleIdSuffix ("Clip").
+    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Clip",
+    // Marketing site the fallback page links back to.
+    "WEBSITE_URL": "https://lightraildeals.com"
+  }
+}

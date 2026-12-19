@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { clearVersionCache, listApartments } from '@/lib/api';
 import { useThemeColors } from '@/lib/useThemeColors';
@@ -37,6 +37,7 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
   const { effectiveScale } = useDynamicType();
   const { width } = useWindowDimensions();
   const mapHeight = Math.min(300, Math.max(180, width * 0.5));
+  const searchParams = useLocalSearchParams<{ q?: string }>();
   const [apartments, setApartments] = useState<ApartmentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -80,6 +81,15 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
       };
     }, [load]),
   );
+
+  // Sync the ?q= deep-link param into the search box by adjusting state during
+  // render — React's recommended alternative to syncing in an effect.
+  const [lastQueryParam, setLastQueryParam] = useState<string | undefined>(undefined);
+  if (typeof searchParams.q === 'string' && searchParams.q !== lastQueryParam) {
+    setLastQueryParam(searchParams.q);
+    setSearch(searchParams.q);
+    setSearchTerm(searchParams.q);
+  }
 
   async function onRefresh() {
     setRefreshing(true);

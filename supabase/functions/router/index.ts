@@ -575,6 +575,28 @@ Deno.serve(async (request) => {
       return json(request, items);
     }
 
+    // App Clip preview — same directory as /api/vendors but trimmed to the
+    // fields the ~10 MB native clip (and the clip-worker fallback page)
+    // actually render, so the payload stays small.
+    if (path === '/api/clip-preview' && request.method === 'GET') {
+      const items = await getVendorDirectory();
+      const vendors = items.map((v) => ({
+        id: v.id,
+        name: v.name,
+        vendorType: v.vendorType,
+        category: v.category,
+        cuisine: v.cuisine,
+        station: v.station,
+        city: v.city,
+        address: v.address,
+        deal: v.discount.label,
+        boosted: v.boosted,
+        latitude: v.latitude,
+        longitude: v.longitude,
+      }));
+      return json(request, { vendors, total: vendors.length });
+    }
+
     if (path === '/api/admin/analytics' && request.method === 'GET') {
       const auth = requireRole(request, ['admin']);
       if (auth instanceof Response) return auth;

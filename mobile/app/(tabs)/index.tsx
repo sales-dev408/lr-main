@@ -1,10 +1,16 @@
-import { Image, ImageBackground, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { Link } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Image, ImageBackground, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Link, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AdBanner } from '@/components/AdBanner';
-import { AppButton, Card, Screen, SectionTitle } from '@/components/Ui';
+import { AppButton, Card, FieldInput, Screen, SectionTitle } from '@/components/Ui';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
+import { useAppTheme } from '@/lib/appTheme';
+import { listVendors } from '@/lib/api';
+import { useFavorites } from '@/lib/favorites';
+import { BusinessModal } from '@/components/BusinessModal';
+import type { VendorListItem } from '@/lib/types';
 
 function QuickAction({ label, href, emoji }: { label: string; href: `/${string}`; emoji: string }) {
   const colors = useThemeColors();
@@ -23,10 +29,36 @@ function QuickAction({ label, href, emoji }: { label: string; href: `/${string}`
 export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const { effectiveScale } = useDynamicType();
+  const colors = useThemeColors();
+  const { nbaAllStarEnabled } = useAppTheme();
+  const router = useRouter();
+  const { favorites } = useFavorites();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [vendors, setVendors] = useState<VendorListItem[]>([]);
+  const [selectedVendor, setSelectedVendor] = useState<VendorListItem | null>(null);
 
-  const greeting = 'Explore the Valley Metro';
+  useEffect(() => {
+    let active = true;
+    void listVendors().then((data) => {
+      if (active) setVendors(data);
+    }).catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const favoriteVendors = vendors.filter((vendor) => favorites.includes(vendor.id)).slice(0, 3);
+  const featuredVendors = vendors.filter((vendor) => vendor.boosted && !favorites.includes(vendor.id)).slice(0, 3);
+  const personalizedVendors = [...favoriteVendors, ...featuredVendors].slice(0, 4);
+
+  const greeting = 'Explore the Phoenix - Tempe - Mesa Light Rail System';
 
   const heroHeight = Math.min(280, Math.max(200, width * 0.55));
+
+  function submitSearch() {
+    const q = searchQuery.trim();
+    router.push((q ? `/search?q=${encodeURIComponent(q)}` : '/search') as never);
+  }
 
   return (
     <Screen>
@@ -85,6 +117,79 @@ export default function HomeScreen() {
           </View>
         </Card>
 
+        <Card>
+          <SectionTitle title="Search everything" subtitle="Deals, businesses, events, places to stay, guides, and rail stops" />
+          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <FieldInput
+                placeholder="Search Light Rail Deals…"
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onSubmitEditing={submitSearch}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+            </View>
+            <AppButton variant="primary" onPress={submitSearch}>
+              Search
+            </AppButton>
+          </View>
+        </Card>
+
+        {personalizedVendors.length > 0 ? (
+          <Card>
+            <SectionTitle title="For you" subtitle={favoriteVendors.length ? 'Your favorite places and featured deals' : 'Featured deals near the rail'} />
+            <View style={{ gap: 8 }}>
+              {personalizedVendors.map((vendor) => (
+                <Pressable
+                  key={vendor.id}
+                  onPress={() => setSelectedVendor(vendor)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${vendor.name}`}
+                  style={({ pressed }) => ({
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: pressed ? colors.brand + '12' : colors.panel,
+                    padding: 12,
+                  })}
+                >
+                  <Text style={{ color: colors.ink, fontSize: 15 * effectiveScale, fontWeight: '700' }} allowFontScaling={false}>
+                    {favorites.includes(vendor.id) ? '♥ ' : '★ '}{vendor.name}
+                  </Text>
+                  <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, marginTop: 2 }} allowFontScaling={false}>
+                    {[vendor.discount.label, vendor.station, vendor.city].filter(Boolean).join(' • ')}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        {nbaAllStarEnabled ? (
+          <Card>
+            <SectionTitle title="NBA All-Star guide" subtitle="Plan your Phoenix All-Star trip by rail" />
+            <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale, lineHeight: 20 * effectiveScale }} allowFontScaling={false}>
+              Find events, game-day dining, hotels, and train times around the Valley Metro corridor.
+            </Text>
+            <View style={{ gap: 10, marginTop: 10 }}>
+              <Link href="/events" asChild>
+                <AppButton variant="secondary">🏀 All-Star events</AppButton>
+              </Link>
+              <Link href="/restaurants" asChild>
+                <AppButton variant="secondary">🍽 Game-day food & drinks</AppButton>
+              </Link>
+              <Link href="/hotels" asChild>
+                <AppButton variant="secondary">🏨 Hotels near the rail</AppButton>
+              </Link>
+              <Link href="/live" asChild>
+                <AppButton variant="secondary">⚡ Plan train times</AppButton>
+              </Link>
+            </View>
+          </Card>
+        ) : null}
+
         <AdBanner slot={1} />
 
         <Card>
@@ -105,6 +210,7 @@ export default function HomeScreen() {
           </View>
         </Card>
       </ScrollView>
+      <BusinessModal vendor={selectedVendor} onClose={() => setSelectedVendor(null)} />
     </Screen>
   );
 }

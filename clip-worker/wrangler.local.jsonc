@@ -1,0 +1,18 @@
+// Local-preview config for `wrangler dev` — same vars as wrangler.jsonc.
+// The API is the public Supabase router, so no bindings are needed and the
+// page renders live data locally.
+// Not used for deploys — `npx wrangler deploy` always reads wrangler.jsonc.
+{
+  "name": "lrclip-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2024-11-01",
+
+  "assets": { "directory": "./public" },
+
+  "vars": {
+    "APP_STORE_ID": "",
+    "APPLE_TEAM_ID": "UWG9ZHJ599",
+    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Clip",
+    "WEBSITE_URL": "https://lightraildeals.com"
+  }
+}

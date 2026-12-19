@@ -13,6 +13,18 @@ export default function BeautyScreen() {
         typeOptions: [],
         layout: 'directory',
         categoryDropdown: 'Health & Beauty Filter',
+        searchHint: 'Try "salon", "barber", or "pharmacy"',
+        // Curated category groups in place of raw source-category strings.
+        categoryGroups: [
+          { label: 'Barbers & Grooming', pattern: /barber|grooming/i },
+          { label: 'Hair, Braids & Salons', pattern: /hair|braid|locs|salon|scalp/i },
+          { label: 'Nails', pattern: /nail|manicure|pedicure/i },
+          { label: 'Spa, Skin & Wellness', pattern: /spa|skin|esthetic|cosmetic|wellness|massage|beauty/i },
+          { label: 'Tattoo & Piercing', pattern: /tattoo|piercing/i },
+          { label: 'Fitness & Recreation', pattern: /ymca|fitness|gym|yoga|recreation|pilates|crossfit/i },
+          { label: 'Pharmacy', pattern: /pharmacy|drugstore/i },
+          { label: 'Medical & Clinics', pattern: /medical|clinic|optical|dental|urgent|health|physician|chiro/i },
+        ],
       }}
     />
   );

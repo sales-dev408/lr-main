@@ -29,17 +29,29 @@ export type DirectoryTypeOption = {
   aliases?: string[];
 };
 
+export type DirectoryCategoryGroup = {
+  label: string;
+  /** vendor.category strings matched by this curated group. */
+  pattern: RegExp;
+};
+
 export type DirectoryConfig = {
   /** vendorType values that belong to this page. */
   vendorTypes: string[];
-  /** Pill/dropdown filters offered on this page. */
+  /** Type filters offered on this page, rendered as a dropdown. */
   typeOptions: DirectoryTypeOption[];
+  /** Label for the type dropdown (default 'Type'). */
+  typeLabel?: string;
   /** Offer the cuisine dropdown (restaurants pages). */
   cuisineFilter?: boolean;
   /** Screen layout: 'restaurants' = filters first, map last; 'directory' = map first. */
   layout?: 'restaurants' | 'directory';
   /** Label for a category dropdown populated from vendor.category values. */
   categoryDropdown?: string;
+  /** Curated category groups; replaces raw vendor.category strings in the dropdown. */
+  categoryGroups?: DirectoryCategoryGroup[];
+  /** Search field placeholder hint (e.g. 'Try "pizza" or "sushi"'). */
+  searchHint?: string;
   /** Group the list by vendor city instead of rail stop. */
   groupByCity?: boolean;
   /** City sections to always show first, in order (groupByCity only). */
@@ -56,6 +68,19 @@ const CUISINE_GROUPS: { label: string; pattern: RegExp }[] = [
   { label: 'Mediterranean', pattern: /mediterranean|greek|turkish|lebanese|middle east|shawarma|falafel|kebab/i },
   { label: 'Asian', pattern: /chinese|japanese|korean|thai|vietnam|indian|filipino|sushi|ramen|pho|asian|laotian|hawaiian|dim sum|malaysian|indonesian|tibetan|nepalese/i },
 ];
+
+function vendorMatchesTypeOption(vendor: VendorListItem, option: DirectoryTypeOption): boolean {
+  if (option.types && !option.types.map((t) => t.toLowerCase()).includes((vendor.vendorType ?? '').toLowerCase())) {
+    return false;
+  }
+  if (
+    option.categories?.length &&
+    !option.categories.some((c) => (vendor.category ?? '').toLowerCase().includes(c.toLowerCase()))
+  ) {
+    return false;
+  }
+  return true;
+}
 
 function distanceKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   const R = 6371;
@@ -111,7 +136,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const { width } = useWindowDimensions();
   const mapHeight = Math.min(280, Math.max(180, width * 0.45));
   const { favorites, toggle: toggleFavorite, isFavorite } = useFavorites();
-  const searchParams = useLocalSearchParams<{ type?: string }>();
+  const searchParams = useLocalSearchParams<{ type?: string; q?: string }>();
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
   const [typeFilter, setTypeFilter] = useState<string>('All');
   const [cuisineFilter, setCuisineFilter] = useState<string>('');
@@ -119,8 +144,8 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const [cuisineGroup, setCuisineGroup] = useState<string | null>(null);
   const [selectedVendor, setSelectedVendor] = useState<VendorListItem | null>(null);
   const [search, setSearch] = useState('');
-  // The applied term — only updates when the user submits the search so
-  // typing doesn't re-filter the list on every keystroke.
+  // The applied term — debounced while typing so the list doesn't re-filter
+  // on every keystroke over an 800+ vendor dataset.
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -131,6 +156,10 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const [, setLocationPermission] = useState(false);
   const [bLineFirst] = useState(false);
   const [collapsedStations, setCollapsedStations] = useState<Set<string>>(new Set());
+  // Per-group "show more" pagination: each station/city section renders the
+  // first PAGE_SIZE rows and grows by a page on demand.
+  const PAGE_SIZE = 30;
+  const [shownByGroup, setShownByGroup] = useState<Record<string, number>>({});
   // Stops the user jumped to that have no businesses — rendered as empty
   // sections so "Jump to a stop" always lands somewhere meaningful.
   const [revealedStops, setRevealedStops] = useState<Set<string>>(new Set());
@@ -150,6 +179,11 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const activeTypeOption = useMemo(
     () => config.typeOptions.find((o) => o.label === typeFilter) ?? config.typeOptions[0],
     [config.typeOptions, typeFilter],
+  );
+
+  const allTypeLabel = useMemo(
+    () => config.typeOptions.find((o) => o.types === null)?.label ?? config.typeOptions[0]?.label ?? 'All',
+    [config.typeOptions],
   );
 
   const load = useCallback(async () => {
@@ -184,6 +218,20 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       };
     }, [load, searchParams.type, config.typeOptions]),
   );
+
+  // Sync the ?q= deep-link param into the search box by adjusting state during
+  // render — React's recommended alternative to syncing in an effect.
+  const [lastQueryParam, setLastQueryParam] = useState<string | undefined>(undefined);
+  if (typeof searchParams.q === 'string' && searchParams.q !== lastQueryParam) {
+    setLastQueryParam(searchParams.q);
+    setSearch(searchParams.q);
+    setSearchTerm(searchParams.q);
+  }
+
+  useEffect(() => {
+    const id = setTimeout(() => setSearchTerm(search.trim()), 200);
+    return () => clearTimeout(id);
+  }, [search]);
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -236,21 +284,82 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     return group ? cuisineOptions.filter((c) => group.pattern.test(c)) : [];
   }, [cuisineGroup, cuisineOptions]);
 
+  const typeScopedVendors = useMemo(() => {
+    if (!activeTypeOption?.types && !activeTypeOption?.categories?.length) return pageVendors;
+    return pageVendors.filter((v) => vendorMatchesTypeOption(v, activeTypeOption));
+  }, [pageVendors, activeTypeOption]);
+
+  // Dropdown entries for the type filter — counted against pageVendors (before
+  // the type filter itself) so counts stay stable when a type is selected.
+  const typeEntries = useMemo(
+    () =>
+      config.typeOptions
+        .filter((o) => o.types !== null)
+        .map((o) => ({
+          value: o.label,
+          label: o.label,
+          count: pageVendors.filter((v) => vendorMatchesTypeOption(v, o)).length,
+        })),
+    [config.typeOptions, pageVendors],
+  );
+
+  // Dropdown entries for the cuisine families — each family counts vendors
+  // whose cuisine value falls inside it; 'Other' buckets the rest.
+  const cuisineGroupEntries = useMemo(() => {
+    const countFor = (cuisines: string[]) =>
+      typeScopedVendors.filter(
+        (v) => v.cuisine && cuisines.some((c) => c.toLowerCase() === v.cuisine!.toLowerCase()),
+      ).length;
+    const entries = CUISINE_GROUPS.map((g) => ({
+      value: g.label,
+      label: g.label,
+      count: countFor(cuisineOptions.filter((c) => g.pattern.test(c))),
+    })).filter((e) => e.count > 0);
+    const otherCount = countFor(cuisineOptions.filter((c) => !CUISINE_GROUPS.some((g) => g.pattern.test(c))));
+    if (otherCount > 0) entries.push({ value: 'Other', label: 'Other', count: otherCount });
+    return entries;
+  }, [cuisineOptions, typeScopedVendors]);
+
   const categoryOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const v of pageVendors) {
+    for (const v of typeScopedVendors) {
       if (v.category?.trim()) set.add(v.category.trim());
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [pageVendors]);
+  }, [typeScopedVendors]);
+
+  // When the page config provides curated groups, the category dropdown shows
+  // those instead of raw source-category strings; 'Other' buckets vendors whose
+  // category matches no group.
+  const categoryEntries = useMemo(() => {
+    if (config.categoryGroups?.length) {
+      const entries = config.categoryGroups
+        .map((group) => ({
+          value: group.label,
+          label: group.label,
+          count: typeScopedVendors.filter((v) => group.pattern.test(v.category ?? '')).length,
+        }))
+        .filter((entry) => entry.count > 0);
+      const otherCount = typeScopedVendors.filter(
+        (v) => v.category?.trim() && !config.categoryGroups!.some((g) => g.pattern.test(v.category ?? '')),
+      ).length;
+      if (otherCount > 0) entries.push({ value: '__other__', label: 'Other', count: otherCount });
+      return entries;
+    }
+    return categoryOptions.map((c) => ({
+      value: c,
+      label: c,
+      count: typeScopedVendors.filter((v) => (v.category ?? '').trim() === c).length,
+    }));
+  }, [config.categoryGroups, typeScopedVendors, categoryOptions]);
 
   const filteredVendors = useMemo(() => {
     const term = searchTerm.trim();
     let scored: Map<string, number> | null = null;
-    let list = pageVendors;
+    let list = typeScopedVendors;
     if (term) {
       scored = new Map();
-      list = pageVendors.filter((v) => {
+      list = typeScopedVendors.filter((v) => {
         const s = searchScore([v.name, v.cuisine, v.station, v.address, v.city, v.category], term);
         if (s == null) return false;
         scored!.set(v.id, s);
@@ -259,14 +368,6 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       if (scored.size) {
         list = [...list].sort((a, b) => scored!.get(a.id)! - scored!.get(b.id)!);
       }
-    }
-    if (activeTypeOption?.types) {
-      const allowed = new Set(activeTypeOption.types.map((t) => t.toLowerCase()));
-      list = list.filter((v) => allowed.has((v.vendorType ?? '').toLowerCase()));
-    }
-    if (activeTypeOption?.categories?.length) {
-      const wanted = activeTypeOption.categories.map((c) => c.toLowerCase());
-      list = list.filter((v) => wanted.some((c) => (v.category ?? '').toLowerCase().includes(c)));
     }
     if (cuisineFilter) {
       list = list.filter((v) => (v.cuisine ?? '').toLowerCase() === cuisineFilter.toLowerCase());
@@ -280,11 +381,21 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       }
     }
     if (categoryFilter) {
-      const needle = categoryFilter.toLowerCase();
-      list = list.filter((v) => (v.category ?? '').toLowerCase() === needle);
+      const groups = config.categoryGroups;
+      if (groups?.length) {
+        if (categoryFilter === '__other__') {
+          list = list.filter((v) => v.category?.trim() && !groups.some((g) => g.pattern.test(v.category ?? '')));
+        } else {
+          const group = groups.find((g) => g.label === categoryFilter);
+          list = group ? list.filter((v) => group.pattern.test(v.category ?? '')) : list;
+        }
+      } else {
+        const needle = categoryFilter.toLowerCase();
+        list = list.filter((v) => (v.category ?? '').toLowerCase() === needle);
+      }
     }
     return list;
-  }, [pageVendors, searchTerm, activeTypeOption, cuisineFilter, cuisineGroup, categoryFilter]);
+  }, [typeScopedVendors, searchTerm, cuisineFilter, cuisineGroup, categoryFilter, config.categoryGroups]);
 
   const groupedVendors = useMemo(() => {
     const groups = new Map<string, VendorListItem[]>();
@@ -487,6 +598,33 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     void toggleFavorite(id);
   }
 
+  function selectTypeOption(option: DirectoryTypeOption) {
+    if (option.types === null) {
+      // "All" is an explicit reset for the page: show every business in the
+      // tab even if cuisine/category sub-filters had been selected.
+      setTypeFilter(option.label);
+      setCuisineFilter('');
+      setCuisineGroup(null);
+      setCategoryFilter('');
+      return;
+    }
+    setTypeFilter(typeFilter === option.label ? allTypeLabel : option.label);
+    setCuisineFilter('');
+  }
+
+  const hasActiveFilters = Boolean(
+    searchTerm.trim() || cuisineFilter || cuisineGroup || categoryFilter || typeFilter !== allTypeLabel,
+  );
+
+  function clearSearchAndFilters() {
+    setSearch('');
+    setSearchTerm('');
+    setCuisineFilter('');
+    setCuisineGroup(null);
+    setCategoryFilter('');
+    setTypeFilter(allTypeLabel);
+  }
+
 
   const mapSection = region ? (
     <View style={{ height: mapHeight, borderRadius: 16, overflow: 'hidden' }}>
@@ -519,12 +657,9 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <FieldInput
-            placeholder={`Search ${title.toLowerCase()}…`}
+            placeholder={config.searchHint ?? `Search ${title.toLowerCase()}…`}
             value={search}
-            onChangeText={(text) => {
-              setSearch(text);
-              setSearchTerm(text);
-            }}
+            onChangeText={setSearch}
             onSubmitEditing={() => setSearchTerm(search.trim())}
             returnKeyType="search"
             autoCorrect={false}
@@ -537,29 +672,17 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       </View>
       {config.cuisineFilter && cuisineOptions.length > 0 ? (
         <View style={{ marginTop: 8, gap: 8 }}>
-          <Text style={{ color: colors.muted, fontSize: 12 * effectiveScale }} allowFontScaling={false}>
-            Cuisine Filter
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            <AppButton
-              variant={!cuisineGroup && !cuisineFilter ? 'primary' : 'secondary'}
-              onPress={() => { setCuisineGroup(null); setCuisineFilter(''); }}
-            >
-              All cuisines
-            </AppButton>
-            {[...CUISINE_GROUPS.map((g) => g.label), 'Other'].map((label) => (
-              <AppButton
-                key={label}
-                variant={cuisineGroup === label ? 'primary' : 'secondary'}
-                onPress={() => {
-                  setCuisineGroup(cuisineGroup === label ? null : label);
-                  setCuisineFilter('');
-                }}
-              >
-                {label}
-              </AppButton>
-            ))}
-          </View>
+          <SimpleListPicker
+            label="Cuisine Filter"
+            selected={cuisineGroup ?? ''}
+            entries={cuisineGroupEntries}
+            onSelect={(value) => {
+              setCuisineGroup(value || null);
+              setCuisineFilter('');
+            }}
+            itemNoun="business"
+            allLabel="All cuisines"
+          />
           {cuisineGroup && groupCuisines.length > 0 ? (
             <SimpleListPicker
               label={`${cuisineGroup} cuisine`}
@@ -567,7 +690,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
               entries={groupCuisines.map((c) => ({
                 value: c,
                 label: c.charAt(0).toUpperCase() + c.slice(1),
-                count: pageVendors.filter((v) => (v.cuisine ?? '').toLowerCase() === c.toLowerCase()).length,
+                count: typeScopedVendors.filter((v) => (v.cuisine ?? '').toLowerCase() === c.toLowerCase()).length,
               }))}
               onSelect={setCuisineFilter}
               itemNoun="business"
@@ -576,36 +699,31 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
           ) : null}
         </View>
       ) : null}
-      {config.categoryDropdown && categoryOptions.length > 0 ? (
+      {config.categoryDropdown && categoryEntries.length > 0 ? (
         <View style={{ marginTop: 8 }}>
           <SimpleListPicker
             label={config.categoryDropdown}
             selected={categoryFilter}
-            entries={categoryOptions.map((c) => ({
-              value: c,
-              label: c,
-              count: pageVendors.filter((v) => (v.category ?? '').trim() === c).length,
-            }))}
+            entries={categoryEntries}
             onSelect={setCategoryFilter}
             itemNoun="business"
-            allLabel="All types"
+            allLabel={config.categoryGroups?.length ? 'All categories' : 'All'}
           />
         </View>
       ) : null}
-      {config.layout === 'restaurants' && config.typeOptions.length > 0 ? (
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-          {config.typeOptions.map((option) => (
-            <AppButton
-              key={option.label}
-              variant={typeFilter === option.label ? 'primary' : 'secondary'}
-              onPress={() => {
-                setTypeFilter(typeFilter === option.label ? 'All' : option.label);
-                setCuisineFilter('');
-              }}
-            >
-              {option.label}
-            </AppButton>
-          ))}
+      {typeEntries.length > 0 ? (
+        <View style={{ marginTop: 8 }}>
+          <SimpleListPicker
+            label={config.typeLabel ?? 'Type'}
+            selected={typeFilter === allTypeLabel ? '' : typeFilter}
+            entries={typeEntries}
+            onSelect={(value) => {
+              const option = config.typeOptions.find((o) => (value ? o.label === value : o.types === null));
+              if (option) selectTypeOption(option);
+            }}
+            itemNoun="business"
+            allLabel={allTypeLabel}
+          />
         </View>
       ) : null}
       {config.groupByCity ? null : (
@@ -624,6 +742,18 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
           thumbColor="#fff"
           accessibilityLabel="Sort favorites first"
         />
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
+        <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, flex: 1 }} allowFontScaling={false}>
+          {hasActiveFilters
+            ? `${filteredVendors.length} match${filteredVendors.length === 1 ? '' : 'es'} · ${typeScopedVendors.length} total`
+            : `${typeScopedVendors.length} business${typeScopedVendors.length === 1 ? '' : 'es'}`}
+        </Text>
+        {hasActiveFilters ? (
+          <AppButton variant="ghost" onPress={clearSearchAndFilters}>
+            Clear search & filters
+          </AppButton>
+        ) : null}
       </View>
     </GlassCard>
   );
@@ -661,7 +791,20 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
         {loading ? <Spinner /> : null}
         {error ? <Banner tone="error">{error}</Banner> : null}
         {!loading && pageVendors.length === 0 ? <Banner tone="info">No businesses listed yet.</Banner> : null}
-        {!loading && filteredVendors.length === 0 && pageVendors.length > 0 ? <Banner tone="info">No businesses match your filters.</Banner> : null}
+        {!loading && filteredVendors.length === 0 && pageVendors.length > 0 ? (
+          <Card>
+            <Banner tone="info">
+              {searchTerm.trim()
+                ? `No results for “${searchTerm.trim()}”. Try a different name, cuisine, or neighborhood.`
+                : 'No businesses match your filters.'}
+            </Banner>
+            {hasActiveFilters ? (
+              <AppButton variant="secondary" onPress={clearSearchAndFilters} style={{ marginTop: 10 }}>
+                Clear search & filters
+              </AppButton>
+            ) : null}
+          </Card>
+        ) : null}
 
         {Array.from(groupedVendors.entries()).map(([station, items]) => {
           const collapsed = collapsedStations.has(station);
@@ -692,7 +835,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
             ) : !collapsed ? (
             <Card>
               <View style={{ gap: 10 }}>
-                {items.map((vendor) => {
+                {items.slice(0, shownByGroup[station] ?? PAGE_SIZE).map((vendor) => {
                   const remaining = formatTimeRemaining(vendor.endsAt);
                   const dist =
                     location && vendor.latitude != null && vendor.longitude != null
@@ -756,6 +899,20 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
                     </Pressable>
                   );
                 })}
+                {items.length > (shownByGroup[station] ?? PAGE_SIZE) ? (
+                  <AppButton
+                    variant="secondary"
+                    onPress={() =>
+                      setShownByGroup((prev) => ({
+                        ...prev,
+                        [station]: (prev[station] ?? PAGE_SIZE) + PAGE_SIZE,
+                      }))
+                    }
+                    accessibilityLabel={`Show more ${title.toLowerCase()} at ${station}`}
+                  >
+                    Show more ({items.length - (shownByGroup[station] ?? PAGE_SIZE)} remaining)
+                  </AppButton>
+                ) : null}
               </View>
             </Card>
           ) : null}
