@@ -29,7 +29,7 @@ export async function registerAdsRoutes(fastify: FastifyInstance): Promise<void>
     { preHandler: fastify.requireRole(['admin']), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
     async (request, reply) => {
       const body = adSchema.parse(request.body);
-      const rows = await dbQuery<{ id: string; created_at: string; updated_at: string }>(
+      const rows = await dbQuery(
         `INSERT INTO ads (slot, image_url, link_url, active)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (slot) DO UPDATE
@@ -37,10 +37,11 @@ export async function registerAdsRoutes(fastify: FastifyInstance): Promise<void>
              link_url = EXCLUDED.link_url,
              active = EXCLUDED.active,
              updated_at = now()
-         RETURNING id, created_at, updated_at`,
+         RETURNING *`,
         [body.slot, body.image_url, body.link_url ?? null, body.active],
       );
-      return reply.code(201).send({ ...rows[0], ...body });
+      // Return the stored row rather than echoing the request body.
+      return reply.code(201).send(rows[0]);
     },
   );
 

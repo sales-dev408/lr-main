@@ -183,6 +183,7 @@ export const DEFAULT_THEME: ThemeSettings = {
   brand: '#0e7490',
   primaryGradient: ['#0e7490', '#ea580c'],
   tabs: [
+    { key: 'all-star', label: 'NBA All-Star', color: '#e56020', gradient: ['#f9a01b', '#e56020'] },
     { key: 'index', label: 'Home', color: '#0e7490', gradient: ['#06b6d4', '#0e7490'] },
     { key: 'events', label: 'Events', color: '#e11d48', gradient: ['#fb7185', '#e11d48'] },
     { key: 'sports', label: 'Sports', color: '#059669', gradient: ['#34d399', '#059669'] },
@@ -240,5 +241,6 @@ export async function saveTheme(theme: ThemeSettings): Promise<ThemeSettings> {
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
     [theme],
   );
-  return theme;
+  // Return the canonical stored theme rather than echoing the request body.
+  return getTheme();
 }

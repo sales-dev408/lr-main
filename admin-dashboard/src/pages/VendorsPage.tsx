@@ -4,7 +4,8 @@ import {
   getAdminVendor,
   getVendorAnalytics,
   listAdminStops,
-  listAdminVendors,
+  listAdminVendorsPage,
+  listAllAdminVendors,
   regenerateVendorQr,
   updateAdminVendor,
 } from '../lib/api';
@@ -33,6 +34,7 @@ async function geocodeAddress(address: string): Promise<{ latitude: number; long
 }
 
 const CATEGORIES: VendorCategory[] = ['Sports', 'Dining', 'Entertainment'];
+const PAGE_SIZE = 40;
 
 type DiscountKind = 'percent' | 'fixed' | 'bogo';
 
@@ -309,10 +311,13 @@ export function VendorsPage() {
   const { profile } = useAuth();
   const readOnly = profile?.role === 'analyst';
   const [vendors, setVendors] = useState<VendorRecord[]>([]);
+  const [total, setTotal] = useState(0);
   const [stops, setStops] = useState<StopRecord[]>([]);
   const [filters, setFilters] = useState({ status: '', category: '' });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [editing, setEditing] = useState<VendorRecord | null>(null);
   const [form, setForm] = useState(blankVendor);
   const [creating, setCreating] = useState(false);
@@ -355,23 +360,53 @@ export function VendorsPage() {
     setEditing((prev) => (prev ? { ...prev, address: fullAddress, latitude, longitude } : prev));
   }
 
+  const filterParams = useMemo(() => ({
+    ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.category ? { category: filters.category } : {}),
+  }), [filters.status, filters.category]);
+
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      const [data, stopData] = await Promise.all([
-        listAdminVendors({
-          ...(filters.status ? { status: filters.status } : {}),
-          ...(filters.category ? { category: filters.category } : {}),
-        }),
+      const [page, stopData] = await Promise.all([
+        listAdminVendorsPage({ ...filterParams, limit: PAGE_SIZE, offset: 0 }),
         listAdminStops(),
       ]);
-      setVendors(data);
+      setVendors(page.vendors);
+      setTotal(page.total);
       setStops(stopData);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load vendors');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMore() {
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await listAdminVendorsPage({ ...filterParams, limit: PAGE_SIZE, offset: vendors.length });
+      setVendors((prev) => [...prev, ...page.vendors]);
+      setTotal(page.total);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load vendors');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function handleExportCsv() {
+    setExporting(true);
+    setError(null);
+    try {
+      const all = await listAllAdminVendors(filterParams);
+      downloadCsv(all.slice().sort((a, b) => a.name.localeCompare(b.name)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to export vendors');
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -679,7 +714,7 @@ export function VendorsPage() {
               <option key={c} value={c}>{c}</option>
             ))}
           </Select>
-          <Button variant="secondary" onClick={() => downloadCsv(sorted)}>Export to CSV</Button>
+          <Button variant="secondary" disabled={exporting} onClick={() => { void handleExportCsv(); }}>{exporting ? 'Exporting…' : 'Export to CSV'}</Button>
           <Button variant="secondary" onClick={() => { setJsonText(''); setImportResult(null); }}>Clear import</Button>
         </div>
       </div>
@@ -910,6 +945,16 @@ export function VendorsPage() {
               </article>
             ))}
           </div>
+          {!loading && vendors.length > 0 ? (
+            <div className="inline-row" style={{ justifyContent: 'space-between', marginTop: 12 }}>
+              <span className="muted">Showing {vendors.length} of {total} vendors</span>
+              {vendors.length < total ? (
+                <Button variant="secondary" disabled={loadingMore} onClick={() => { void loadMore(); }}>
+                  {loadingMore ? 'Loading…' : `Load ${Math.min(PAGE_SIZE, total - vendors.length)} more`}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
         </PageCard>
       </div>
 

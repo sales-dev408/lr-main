@@ -20,6 +20,7 @@ import type {
   UserRecord,
   UserStatus,
   VendorActivityRecord,
+  VendorPage,
   VendorPassResult,
   VendorRecord,
 } from './types';
@@ -261,6 +262,27 @@ export async function getAdminAnalytics(params: { from?: string; to?: string; ci
 
 export async function listAdminVendors(params: { status?: string; city?: string; category?: string }): Promise<VendorRecord[]> {
   return apiRequest<VendorRecord[]>(`/admin/vendors${buildQuery(params)}`);
+}
+
+export async function listAdminVendorsPage(params: {
+  status?: string;
+  city?: string;
+  category?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<VendorPage> {
+  return apiRequest<VendorPage>(`/admin/vendors${buildQuery(params)}`);
+}
+
+// CSV/print export still needs the whole filtered set — paged internally.
+export async function listAllAdminVendors(params: { status?: string; city?: string; category?: string }): Promise<VendorRecord[]> {
+  const out: VendorRecord[] = [];
+  for (let offset = 0; ; offset += 200) {
+    const page = await listAdminVendorsPage({ ...params, limit: 200, offset });
+    out.push(...page.vendors);
+    if (page.vendors.length < 200 || out.length >= page.total) break;
+  }
+  return out;
 }
 
 export async function createAdminVendor(body: {

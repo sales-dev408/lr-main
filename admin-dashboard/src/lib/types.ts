@@ -101,6 +101,13 @@ export interface VendorRecord {
   updated_at?: string;
 }
 
+export interface VendorPage {
+  vendors: VendorRecord[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface VendorActivityRecord {
   id: string;
   actor_type: string;

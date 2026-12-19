@@ -74,6 +74,32 @@ export async function restQuery<T = Record<string, unknown>>(
   return out;
 }
 
+// Single PostgREST page honoring an explicit limit/offset — restQuery's
+// auto-paging would defeat point pagination. `withCount` sends
+// Prefer: count=exact and parses Content-Range for the filtered total.
+export async function restQueryPage<T = Record<string, unknown>>(
+  path: string,
+  params: Array<[string, string]> = [],
+  opts: { limit: number; offset?: number; withCount?: boolean } = { limit: 100 },
+): Promise<{ rows: T[]; total: number | null }> {
+  const key = config.supabaseServiceRoleKey;
+  if (!config.supabaseUrl || !key) throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
+  const url = new URL(`${config.supabaseUrl}/rest/v1/${path}`);
+  for (const [k, v] of params) url.searchParams.append(k, v);
+  url.searchParams.set('limit', String(opts.limit));
+  url.searchParams.set('offset', String(opts.offset ?? 0));
+  const headers: Record<string, string> = { apikey: key, authorization: `Bearer ${key}` };
+  if (opts.withCount) headers.Prefer = 'count=exact';
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error(`rest_query_failed:${res.status} ${(await res.text()).slice(0, 300)}`);
+  const range = res.headers.get('content-range') ?? '';
+  const match = /\/(\d+|\*)$/.exec(range);
+  return {
+    rows: (await res.json()) as T[],
+    total: match && match[1] !== '*' ? Number(match[1]) : null,
+  };
+}
+
 // PostgREST write transport for payloads too large for the direct pg socket
 // (multi-MB JSONB rows die on upload the same way big result sets die on
 // download). `prefer` maps to the PostgREST Prefer header — pass

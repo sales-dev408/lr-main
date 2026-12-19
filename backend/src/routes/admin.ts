@@ -128,9 +128,8 @@ export async function registerAdminRoutes(fastify: FastifyInstance): Promise<voi
   });
 
   fastify.get('/api/admin/vendors', { preHandler: fastify.requireRole(['admin']) }, async (request) => {
-    const query = request.query as { status?: string; city?: string; category?: string };
-    const rows = await dbQuery(
-      `
+    const query = request.query as { status?: string; city?: string; category?: string; limit?: string; offset?: string };
+    const baseSql = `
         SELECT v.*, d.type AS discount_type, d.value AS discount_value, d.discount_code, d.description AS discount_description,
                d.starts_at AS discount_starts_at, d.ends_at AS discount_ends_at, d.boosted AS discount_boosted, d.members_only AS discount_members_only
         FROM vendors v
@@ -144,12 +143,20 @@ export async function registerAdminRoutes(fastify: FastifyInstance): Promise<voi
         ) d ON true
         WHERE ($1::text IS NULL OR v.status = $1)
           AND ($2::text IS NULL OR v.city = $2)
-          AND ($3::text IS NULL OR v.category = $3)
-        ORDER BY v.created_at DESC
-      `,
-      [query.status ?? null, query.city ?? null, query.category ?? null],
-    );
-    return rows;
+          AND ($3::text IS NULL OR v.category = $3)`;
+    const filterParams = [query.status ?? null, query.city ?? null, query.category ?? null];
+    // Paged mode: limit/offset → { vendors, total, limit, offset }; the
+    // legacy call keeps returning a bare array for older callers.
+    if (query.limit !== undefined || query.offset !== undefined) {
+      const limit = Math.min(200, Math.max(1, Number.parseInt(query.limit ?? '40', 10) || 40));
+      const offset = Math.max(0, Number.parseInt(query.offset ?? '0', 10) || 0);
+      const [rows, countRows] = await Promise.all([
+        dbQuery(`${baseSql} ORDER BY v.name ASC LIMIT $4 OFFSET $5`, [...filterParams, limit, offset]),
+        dbQuery<{ count: number }>(`SELECT COUNT(*)::int AS count FROM vendors v ${baseSql.slice(baseSql.indexOf('WHERE'))}`, filterParams),
+      ]);
+      return { vendors: rows, total: countRows[0]?.count ?? 0, limit, offset };
+    }
+    return dbQuery(`${baseSql} ORDER BY v.created_at DESC`, filterParams);
   });
 
   fastify.get('/api/admin/vendors/:id', { preHandler: fastify.requireRole(['admin']) }, async (request, reply) => {

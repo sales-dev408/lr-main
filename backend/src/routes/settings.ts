@@ -3,17 +3,25 @@ import { z } from 'zod';
 import bcrypt from 'bcrypt';
 import { dbQuery, withDbClient } from '../db/pool.js';
 
+// Theme colors are hex values everywhere (app, clip, admin color inputs), so
+// rejecting anything else keeps markup/control characters out of stored data.
+const hexColorSchema = z
+  .string()
+  .regex(/^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/, 'must be a 6- or 8-digit hex color');
+
 const themeTabSchema = z.object({
-  key: z.string().min(1),
-  label: z.string().min(1),
-  color: z.string().min(1),
-  gradient: z.tuple([z.string(), z.string()]),
+  key: z.string().min(1).max(50).regex(/^[a-z0-9-]+$/, 'must be a lowercase slug'),
+  // Labels render across app/dashboard/clip — no angle brackets, no markup.
+  label: z.string().min(1).max(80).regex(/^[^<>]*$/, 'must not contain < or >'),
+  color: hexColorSchema,
+  gradient: z.tuple([hexColorSchema, hexColorSchema]),
 });
 
 const themeSchema = z.object({
-  brand: z.string().min(1),
-  primaryGradient: z.tuple([z.string(), z.string()]),
+  brand: hexColorSchema,
+  primaryGradient: z.tuple([hexColorSchema, hexColorSchema]),
   tabs: z.array(themeTabSchema),
+  mode: z.enum(['nba-allstar']).nullish(),
 }).passthrough();
 
 const contentSchema = z.object({
@@ -92,7 +100,8 @@ export async function registerSettingsRoutes(fastify: FastifyInstance): Promise<
   fastify.patch('/api/admin/settings/theme', { preHandler: fastify.requireRole(['admin']), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {
     const body = themeSchema.parse(request.body);
     await setThemeValue(body);
-    return reply.send(body);
+    // Return the canonical stored theme rather than echoing the request body.
+    return reply.type('application/json').send((await getThemeValue()) ?? {});
   });
 
   fastify.get('/api/content', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {
@@ -147,11 +156,12 @@ export async function registerSettingsRoutes(fastify: FastifyInstance): Promise<
   fastify.post('/api/admin/content', { preHandler: fastify.requireRole(['admin']), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {
     const body = contentSchema.parse(request.body);
     const url = body.dataUrl || body.url || null;
-    const rows = await dbQuery<{ id: string; created_at: string; updated_at: string }>(
-      'INSERT INTO content_blocks (kind, title, body, url, position, published) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, created_at, updated_at',
+    const rows = await dbQuery(
+      'INSERT INTO content_blocks (kind, title, body, url, position, published) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
       [body.kind, body.title, body.body ?? null, url, body.position, body.published],
     );
-    return reply.code(201).send({ ...rows[0], ...body, url });
+    // Return the stored row rather than echoing the request body.
+    return reply.code(201).send(rows[0]);
   });
 
   fastify.patch('/api/admin/content/:id', { preHandler: fastify.requireRole(['admin']), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (request, reply) => {

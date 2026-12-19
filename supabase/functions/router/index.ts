@@ -2,7 +2,7 @@ import { z } from 'npm:zod';
 import bcrypt from 'npm:bcryptjs';
 import { config } from './lib/config.ts';
 import { authenticate, requireRole } from './lib/auth.ts';
-import { dbQuery, restQuery, withDbClient } from './lib/db.ts';
+import { dbQuery, restQuery, restQueryPage, withDbClient } from './lib/db.ts';
 import { getAdminAnalytics, getVendorAnalytics } from './lib/analytics.ts';
 import { buildLookupDiscountView } from './lib/discounts.ts';
 import { redeemDiscount } from './lib/redeem.ts';
@@ -73,18 +73,25 @@ const contentCreateSchema = z.object({
 
 const contentUpdateSchema = contentCreateSchema.partial();
 
+// Theme colors are hex values everywhere (app, clip, admin color inputs), so
+// rejecting anything else keeps markup/control characters out of stored data.
+const hexColorSchema = z
+  .string()
+  .regex(/^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/, 'must be a 6- or 8-digit hex color');
+
 const themeTabSchema = z.object({
-  key: z.string().min(1),
-  label: z.string().min(1),
-  color: z.string().min(1),
-  gradient: z.tuple([z.string().min(1), z.string().min(1)]),
+  key: z.string().min(1).max(50).regex(/^[a-z0-9-]+$/, 'must be a lowercase slug'),
+  // Labels render across app/dashboard/clip — no angle brackets, no markup.
+  label: z.string().min(1).max(80).regex(/^[^<>]*$/, 'must not contain < or >'),
+  color: hexColorSchema,
+  gradient: z.tuple([hexColorSchema, hexColorSchema]),
 });
 
 const adminLoginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
 const themeSchema = z.object({
-  brand: z.string().min(1),
-  primaryGradient: z.tuple([z.string().min(1), z.string().min(1)]),
+  brand: hexColorSchema,
+  primaryGradient: z.tuple([hexColorSchema, hexColorSchema]),
   tabs: z.array(themeTabSchema).min(1),
   mode: z.enum(['nba-allstar']).nullish(),
 });
@@ -325,6 +332,37 @@ function getIp(request: Request): string | null {
 function acceptsJson(request: Request): boolean {
   const accept = request.headers.get('Accept') ?? '';
   return accept.includes('application/json');
+}
+
+type AdminDiscountRow = {
+  vendor_id: string;
+  type: string | null;
+  value: number | null;
+  discount_code: string | null;
+  description: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  boosted: boolean | null;
+  members_only: boolean | null;
+};
+
+function withLatestDiscounts(vendors: Array<Record<string, unknown>>, discounts: AdminDiscountRow[]) {
+  const latest = new Map<string, AdminDiscountRow>();
+  for (const d of discounts) if (!latest.has(d.vendor_id)) latest.set(d.vendor_id, d);
+  return vendors.map((v) => {
+    const d = latest.get(v.id as string);
+    return {
+      ...v,
+      discount_type: d?.type ?? null,
+      discount_value: d?.value ?? null,
+      discount_code: d?.discount_code ?? null,
+      discount_description: d?.description ?? null,
+      discount_starts_at: d?.starts_at ?? null,
+      discount_ends_at: d?.ends_at ?? null,
+      discount_boosted: d?.boosted ?? null,
+      discount_members_only: d?.members_only ?? null,
+    };
+  });
 }
 
 function queryObject(url: URL): Record<string, string> {
@@ -641,32 +679,28 @@ Deno.serve(async (request) => {
       if (q.status) vendorParams.push(['status', `eq.${q.status}`]);
       if (q.city) vendorParams.push(['city', `eq.${q.city}`]);
       if (q.category) vendorParams.push(['category', `eq.${q.category}`]);
+      const discountParams: Array<[string, string]> = [
+        ['select', 'vendor_id,type,value,discount_code,description,starts_at,ends_at,boosted,members_only,created_at'],
+        ['order', 'created_at.desc'],
+      ];
+      // Paged mode: limit/offset → { vendors, total, limit, offset } with the
+      // discount join scoped to just this page's vendor ids.
+      if (q.limit !== undefined || q.offset !== undefined) {
+        const limit = Math.min(200, Math.max(1, Number.parseInt(q.limit ?? '40', 10) || 40));
+        const offset = Math.max(0, Number.parseInt(q.offset ?? '0', 10) || 0);
+        const pageParams = vendorParams.map(([k, v]) => (k === 'order' ? ([k, 'name.asc'] as [string, string]) : [k, v] as [string, string]));
+        const { rows: vendors, total } = await restQueryPage<Record<string, unknown>>('vendors', pageParams, { limit, offset, withCount: true });
+        const ids = vendors.map((v) => String(v.id));
+        const discounts = ids.length
+          ? await restQuery<AdminDiscountRow>('discounts', [...discountParams, ['vendor_id', `in.(${ids.join(',')})`]])
+          : [];
+        return json(request, { vendors: withLatestDiscounts(vendors, discounts), total: total ?? vendors.length, limit, offset });
+      }
       const [vendors, discounts] = await Promise.all([
         restQuery<Record<string, unknown>>('vendors', vendorParams),
-        restQuery<{ vendor_id: string; type: string | null; value: number | null; discount_code: string | null; description: string | null; starts_at: string | null; ends_at: string | null; boosted: boolean | null; members_only: boolean | null }>(
-          'discounts',
-          [
-            ['select', 'vendor_id,type,value,discount_code,description,starts_at,ends_at,boosted,members_only,created_at'],
-            ['order', 'created_at.desc'],
-          ],
-        ),
+        restQuery<AdminDiscountRow>('discounts', discountParams),
       ]);
-      const latest = new Map<string, (typeof discounts)[number]>();
-      for (const d of discounts) if (!latest.has(d.vendor_id)) latest.set(d.vendor_id, d);
-      return json(request, vendors.map((v) => {
-        const d = latest.get(v.id as string);
-        return {
-          ...v,
-          discount_type: d?.type ?? null,
-          discount_value: d?.value ?? null,
-          discount_code: d?.discount_code ?? null,
-          discount_description: d?.description ?? null,
-          discount_starts_at: d?.starts_at ?? null,
-          discount_ends_at: d?.ends_at ?? null,
-          discount_boosted: d?.boosted ?? null,
-          discount_members_only: d?.members_only ?? null,
-        };
-      }));
+      return json(request, withLatestDiscounts(vendors, discounts));
     }
     if (path === '/api/admin/vendors' && request.method === 'POST') {
       const auth = requireRole(request, ['admin']);
