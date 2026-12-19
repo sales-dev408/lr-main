@@ -271,7 +271,14 @@ export async function listAdminVendorsPage(params: {
   limit?: number;
   offset?: number;
 }): Promise<VendorPage> {
-  return apiRequest<VendorPage>(`/admin/vendors${buildQuery(params)}`);
+  const res = await apiRequest<VendorPage | VendorRecord[]>(`/admin/vendors${buildQuery(params)}`);
+  // Older routers ignore limit/offset and return the bare array — page
+  // client-side so the UI works against either backend version.
+  if (Array.isArray(res)) {
+    const offset = params.offset ?? 0;
+    return { vendors: res.slice(offset), total: res.length, limit: res.length, offset };
+  }
+  return res;
 }
 
 // CSV/print export still needs the whole filtered set — paged internally.
