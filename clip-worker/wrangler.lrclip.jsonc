@@ -1,0 +1,21 @@
+// Compat deployment: same worker as wrangler.jsonc, kept alive under the old
+// `lrclip` name because app builds <= 36 ship the entitlement
+// appclips:lrclip.sales-88b.workers.dev — the AASA + fallback must stay
+// reachable on that hostname or those builds lose clip invocation.
+// Deploy with: npx wrangler deploy -c wrangler.lrclip.jsonc
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lrclip",
+  "main": "src/index.ts",
+  "account_id": "88b95291d33d8ca1c4957161dcd04591",
+  "compatibility_date": "2024-11-01",
+
+  "assets": { "directory": "./public" },
+
+  "vars": {
+    "APP_STORE_ID": "6806872190",
+    "APPLE_TEAM_ID": "UWG9ZHJ599",
+    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Lightrailclip",
+    "WEBSITE_URL": "https://lightraildeals.com"
+  }
+}

@@ -7,6 +7,7 @@ const APP_CLIP_ENABLED = process.env.APP_CLIP === '1';
 // clip-worker Cloudflare Worker. A short first label compresses well enough
 // to fit Apple's ~128-bit App Clip Code payload.
 const APP_CLIP_DOMAINS = [
+  'appclip.sales-88b.workers.dev',
   'lrclip.sales-88b.workers.dev',
 ];
 
