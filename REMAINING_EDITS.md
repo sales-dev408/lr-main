@@ -26,10 +26,10 @@
 ## App Clip scaffold (built files not yet compiled — user will supply build for size check)
 - `mobile/clip/AppDelegate.swift`: single-file SwiftUI clip `@main`; LR teal `#0e7490` / copper `#ea580c` palette; fetches `/clip-preview`, `/settings/theme`, `/events`; Phoenix open-meteo weather; SKOverlay "Get the App"; downtown Phoenix map center.
 - `mobile/clip/clipMods.js` + `clipMods.test.js`: Podfile rewrite, clip-target pruning (strips shell phases/Images.xcassets, `ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES=NO`), asset/catalog writer, plist patcher (scene manifest + NSMotionUsageDescription). All checks pass (`node mobile/clip/clipMods.test.js`).
-- `mobile/app.config.js`: `APP_CLIP=1` env flag, `react-native-app-clip` plugin (name "Light Rail Deals", bundleIdSuffix `Clip`, iOS 16.4), `clipNativeProject`/`clipPlistPatch` registered before the plugin (LIFO order — see comments), `fixClipExtensionEntitlements` (same entitlements-leak fix as the widget).
+- `mobile/app.config.js`: `APP_CLIP=1` env flag, `react-native-app-clip` plugin (name "Light Rail Deals", bundleIdSuffix `Lightrailclip`, iOS 16.4), `clipNativeProject`/`clipPlistPatch` registered before the plugin (LIFO order — see comments), `fixClipExtensionEntitlements` (same entitlements-leak fix as the widget).
 - `mobile/package.json`: `react-native-app-clip@^0.9.3` installed.
 - `mobile/eas.json`: `APP_CLIP=1` + `EXPO_NO_CAPABILITY_SYNC=1` in preview + production env.
-- `clip-worker/` (new, Cloudflare): AASA at `/.well-known/apple-app-site-association`, branded fallback HTML page with live sections (mirrors the clip), static-asset hero/logo in `public/`. Vars: `APPLE_TEAM_ID=UWG9ZHJ599`, `APP_CLIP_APP_ID=UWG9ZHJ599.com.lightraildeals.app.Clip`, `WEBSITE_URL=https://lightraildeals.com`. **`APP_STORE_ID` left empty — needs the App Store Connect app id once the listing exists** (page falls back to WEBSITE_URL for CTAs until then). NOT deployed — needs consent + an `appclip…` hostname decision.
+- `clip-worker/` (new, Cloudflare): AASA at `/.well-known/apple-app-site-association`, branded fallback HTML page with live sections (mirrors the clip), static-asset hero/logo in `public/`. Vars: `APPLE_TEAM_ID=UWG9ZHJ599`, `APP_CLIP_APP_ID=UWG9ZHJ599.com.lightraildeals.app.Lightrailclip`, `APP_STORE_ID=6806872190` (CTAs + `apple-itunes-app` meta now point at the real App Store listing), `WEBSITE_URL=https://lightraildeals.com`. Honors `mode:'nba-allstar'` from `/settings/theme`: full NBA palette swap + "NBA All-Star" section first in the chip row and listing. `dev-server.mjs` is a wrangler-dev stand-in (workerd.exe is blocked by Application Control on this machine; `NBA_PREVIEW=1` forces the mode locally). NOT deployed — needs consent + an `appclip…` hostname decision.
 
 ## In-flight verification (v1.0.6 pass)
 - Mobile typecheck: clean. Mobile lint: 0 errors / 0 warnings. Backend typecheck: clean.
@@ -41,8 +41,8 @@
 ## Remaining feature work
 - Personalized home: optional preference-controlled layout ordering remains.
 - Settings personalization: persistent controls for home layout/content density remain.
-- NBA All-Star mode: verify purple/orange theme visually in light and dark mode.
-- App Clip: compile + validate < 10 MB (user supplies build); then deploy `clip-worker` at an `appclip…` host and set `APP_STORE_ID`.
+- NBA All-Star mode: dedicated `/all-star` tab screen added (weekend schedule from the AZ calendar + trip links); sidebar injects 🏀 NBA All-Star at the top of the tab list when enabled; `all-star` tab entries added to `NBA_ALLSTAR_THEME_SETTINGS`, `DEFAULT_THEME_SETTINGS`, and server `DEFAULT_THEME`; home guide card links to it; clip + clip-worker prepend a matching section. Remaining: verify purple/orange theme visually in light and dark mode.
+- App Clip: compile + validate < 10 MB (user supplies build); then deploy `clip-worker` at an `appclip…` host.
 - Apply `out/vendor_sweep.sql` after reviewing `out/report.md`.
 
 ## Operational constraints

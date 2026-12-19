@@ -174,7 +174,7 @@ export default function HomeScreen() {
               Find events, game-day dining, hotels, and train times around the Valley Metro corridor.
             </Text>
             <View style={{ gap: 10, marginTop: 10 }}>
-              <Link href="/events" asChild>
+              <Link href={"/all-star" as never} asChild>
                 <AppButton variant="secondary">🏀 All-Star events</AppButton>
               </Link>
               <Link href="/restaurants" asChild>

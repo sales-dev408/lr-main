@@ -17,9 +17,9 @@ const appClipPlugin = [
   'react-native-app-clip',
   {
     name: 'Light Rail Deals',
-    // com.lightraildeals.app.Clip — must match the App Clip App ID in the
-    // Apple Developer portal and the AASA file served by clip-worker.
-    bundleIdSuffix: 'Clip',
+    // com.lightraildeals.app.Lightrailclip — must match the App Clip App ID
+    // in the Apple Developer portal and the AASA file served by clip-worker.
+    bundleIdSuffix: 'Lightrailclip',
     deploymentTarget: '16.4',
   },
 ];

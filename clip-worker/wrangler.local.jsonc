@@ -10,9 +10,9 @@
   "assets": { "directory": "./public" },
 
   "vars": {
-    "APP_STORE_ID": "",
+    "APP_STORE_ID": "6806872190",
     "APPLE_TEAM_ID": "UWG9ZHJ599",
-    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Clip",
+    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Lightrailclip",
     "WEBSITE_URL": "https://lightraildeals.com"
   }
 }

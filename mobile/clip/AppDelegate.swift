@@ -93,6 +93,14 @@ private struct ClipPalette {
         if let gradient = settings["primaryGradient"] as? [String], gradient.count >= 2 {
             palette.gradient = [clipColor(gradient[0]), clipColor(gradient[1])]
         }
+        // mode:'nba-allstar' swaps the whole palette like the app does — the
+        // stored brand/gradient do not apply in All-Star mode.
+        if (settings["mode"] as? String) == "nba-allstar" {
+            palette.brand = clipColor("#1d1160")
+            palette.brandDark = clipColor("#150b47")
+            palette.brandSoft = clipColor("#e9e5f8")
+            palette.gradient = [clipColor("#1d1160"), clipColor("#e56020")]
+        }
         return palette
     }
 }
@@ -275,6 +283,15 @@ private struct ClipWeather {
     let symbol: String
 }
 
+// Rows for the NBA All-Star section — mirrors the app's All-Star guide tab
+// and the clip-worker fallback. Shown first while the theme mode is on.
+private let allStarRows: [ClipRow] = [
+    ClipRow(name: "NBA All-Star Weekend", detail: "Feb. 19–21 · Downtown Phoenix"),
+    ClipRow(name: "NBA All-Star Weekend — final day", detail: "Feb. 28 · Phoenix"),
+    ClipRow(name: "Phoenix Suns home games", detail: "NBA · Downtown Phoenix"),
+    ClipRow(name: "Ride the rail to the game", detail: "3rd St/Jefferson & Washington stations"),
+]
+
 private final class ClipModel: ObservableObject {
     @Published var palette = ClipPalette.default
     // nil = still loading; the row renders skeletons meanwhile.
@@ -283,6 +300,7 @@ private final class ClipModel: ObservableObject {
     @Published var pins: [ClipPin] = []
     @Published var weather: ClipWeather?
     private var didLoad = false
+    private var nbaAllStar = false
     private var vendorSections: [ClipSection] = []
     private var events: [ClipRow] = []
     private var stays: [ClipRow] = []
@@ -295,6 +313,10 @@ private final class ClipModel: ObservableObject {
         if !events.isEmpty { result.append(ClipSection(title: "Events", icon: "calendar", rows: events)) }
         if !stays.isEmpty { result.append(ClipSection(title: "Places to Stay", icon: "bed.double.fill", rows: stays)) }
         if !stops.isEmpty { result.append(ClipSection(title: "Rail Stops", icon: "tram.fill", rows: stops)) }
+        // All-Star tab goes first — top of the chip row and the listing.
+        if nbaAllStar {
+            result.insert(ClipSection(title: "NBA All-Star", icon: "sportscourt.fill", rows: allStarRows), at: 0)
+        }
         sections = result
     }
 
@@ -313,6 +335,8 @@ private final class ClipModel: ObservableObject {
             guard let settings = body as? [String: Any] else { return }
             // Bundled defaults stay in place when the backend is unreachable.
             self?.palette = .themed(settings)
+            self?.nbaAllStar = (settings["mode"] as? String) == "nba-allstar"
+            self?.rebuild()
         }
         fetchJSON("\(apiBase)/clip-preview") { [weak self] body in
             guard let self else { return }

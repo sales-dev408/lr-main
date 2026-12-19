@@ -102,12 +102,26 @@ const DEFAULT_THEME: ClipTheme = {
 };
 
 const SECTION_ICONS: Record<string, string> = {
+  "NBA All-Star": "🏀",
   "Restaurants & Bars": "🍽️",
   "Shopping & Services": "🛍️",
   "Health & Beauty": "💅",
   Events: "📅",
   "Places to Stay": "🏨",
   "Rail Stops": "🚈",
+};
+
+// Shown at the top of the chip row + directory when the published theme has
+// mode 'nba-allstar' — mirrors the app's NBA All-Star guide tab.
+const ALLSTAR_SECTION: ClipSection = {
+  title: "NBA All-Star",
+  icon: SECTION_ICONS["NBA All-Star"],
+  rows: [
+    { name: "NBA All-Star Weekend", detail: "Feb. 19–21 · Downtown Phoenix" },
+    { name: "NBA All-Star Weekend — final day", detail: "Feb. 28 · Phoenix" },
+    { name: "Phoenix Suns home games", detail: "NBA · Downtown Phoenix" },
+    { name: "Ride the rail to the game", detail: "3rd St/Jefferson & Washington stations" },
+  ],
 };
 
 function boosted(v: Vendor): boolean {
@@ -238,6 +252,17 @@ async function loadClipData(ctx: ExecutionContext): Promise<ClipData> {
     if (typeof gradientStart === "string" && hexChannels(gradientStart)) data.theme.g0 = gradientStart;
     if (typeof gradientEnd === "string" && hexChannels(gradientEnd)) data.theme.g1 = gradientEnd;
 
+    // mode:'nba-allstar' swaps the whole palette like the app does — the
+    // stored brand/gradient do not apply in All-Star mode.
+    const nbaAllStar = ts?.mode === "nba-allstar";
+    if (nbaAllStar) {
+      data.theme.brand = "#1d1160";
+      data.theme.brandDark = "#150b47";
+      data.theme.brandSoft = "#e9e5f8";
+      data.theme.g0 = "#1d1160";
+      data.theme.g1 = "#e56020";
+    }
+
     const withCoords = list.filter(
       (v): v is Vendor & { latitude: number; longitude: number } =>
         typeof v.latitude === "number" && typeof v.longitude === "number",
@@ -264,6 +289,8 @@ async function loadClipData(ctx: ExecutionContext): Promise<ClipData> {
     if (ev.length) data.sections.push({ title: "Events", icon: SECTION_ICONS.Events, rows: ev });
     if (st.length) data.sections.push({ title: "Places to Stay", icon: SECTION_ICONS["Places to Stay"], rows: st });
     if (sp.length) data.sections.push({ title: "Rail Stops", icon: SECTION_ICONS["Rail Stops"], rows: sp });
+    // All-Star tab goes first — top of the chip row and the listing.
+    if (nbaAllStar) data.sections.unshift(ALLSTAR_SECTION);
 
     const current = (weather as Record<string, unknown> | null)?.current as Record<string, unknown> | undefined;
     const temp = current?.temperature_2m;

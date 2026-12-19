@@ -11,14 +11,13 @@
   "assets": { "directory": "./public" },
 
   "vars": {
-    // App Store Connect app id — fill in once the app listing exists
-    // (matches eas.json submit.ios.ascAppId). Until then the page's
-    // "Get the App" buttons link to WEBSITE_URL instead.
-    "APP_STORE_ID": "",
+    // App Store Connect app id (matches eas.json submit.ios.ascAppId).
+    // Drives the apple-itunes-app meta tag and the page's CTA links.
+    "APP_STORE_ID": "6806872190",
     // Apple Developer Team ID (matches eas.json submit.ios.appleTeamId).
     "APPLE_TEAM_ID": "UWG9ZHJ599",
-    // App Clip bundle id = <ios.bundleIdentifier> + "." + bundleIdSuffix ("Clip").
-    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Clip",
+    // App Clip bundle id = <ios.bundleIdentifier> + "." + bundleIdSuffix ("Lightrailclip").
+    "APP_CLIP_APP_ID": "UWG9ZHJ599.com.lightraildeals.app.Lightrailclip",
     // Marketing site the fallback page links back to.
     "WEBSITE_URL": "https://lightraildeals.com"
   }

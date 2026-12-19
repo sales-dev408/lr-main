@@ -173,6 +173,7 @@ export const NBA_ALLSTAR_THEME_SETTINGS: ThemeSettings = {
   brand: '#1d1160',
   primaryGradient: ['#1d1160', '#e56020'],
   tabs: [
+    { key: 'all-star', label: 'NBA All-Star', color: '#e56020', gradient: ['#f9a01b', '#e56020'] },
     { key: 'index', label: 'Home', color: '#1d1160', gradient: ['#7c6cd9', '#1d1160'] },
     { key: 'restaurants', label: 'Restaurants & Bars', color: '#e56020', gradient: ['#f7971e', '#e56020'] },
     { key: 'shopping', label: 'Shopping', color: '#7c3aed', gradient: ['#a78bfa', '#7c3aed'] },
@@ -193,6 +194,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
   brand: '#0e7490',
   primaryGradient: ['#0e7490', '#ea580c'],
   tabs: [
+    { key: 'all-star', label: 'NBA All-Star', color: '#e56020', gradient: ['#f9a01b', '#e56020'] },
     { key: 'index', label: 'Home', color: '#0e7490', gradient: ['#06b6d4', '#0e7490'] },
     { key: 'restaurants', label: 'Restaurants & Bars', color: '#ea580c', gradient: ['#fb923c', '#ea580c'] },
     { key: 'shopping', label: 'Shopping', color: '#7c3aed', gradient: ['#a78bfa', '#7c3aed'] },
