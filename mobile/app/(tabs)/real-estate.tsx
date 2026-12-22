@@ -5,6 +5,7 @@ import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, Section
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
 import { listRealEstate } from '@/lib/api';
+import { openExternal } from '@/lib/links';
 import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
@@ -104,10 +105,7 @@ function ListingCard({ listing, imageHeight }: { listing: RealEstateRecord; imag
           {listing.website ? (
             <AppButton
               variant="secondary"
-              onPress={() => {
-                const url = listing.website as string;
-                void Linking.openURL(url.includes('://') ? url : `https://${url}`);
-              }}
+              onPress={() => openExternal(listing.website!, listing.title)}
             >
               View listing
             </AppButton>

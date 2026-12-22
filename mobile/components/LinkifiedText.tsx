@@ -1,6 +1,7 @@
-import { Linking, Text, type TextProps, type TextStyle } from 'react-native';
+import { Text, type TextProps, type TextStyle } from 'react-native';
 import { useMemo, type ReactElement } from 'react';
 import { useThemeColors } from '@/lib/useThemeColors';
+import { openExternal } from '@/lib/links';
 
 const URL_PATTERN = /(https?:\/\/[^\s<>"')]+|www\.[^\s<>"')]+)/g;
 
@@ -29,7 +30,7 @@ export function LinkifiedText({ text, linkStyle, style, ...rest }: Props) {
           key={`link-${key++}`}
           accessibilityRole="link"
           style={[{ color: colors.brand, textDecorationLine: 'underline' }, linkStyle]}
-          onPress={() => void Linking.openURL(href)}
+          onPress={() => openExternal(href)}
           suppressHighlighting={false}
         >
           {raw}

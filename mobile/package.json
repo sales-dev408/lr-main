@@ -1,7 +1,7 @@
 {
   "name": "mobile",
   "main": "expo-router/entry",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
     "@callstack/liquid-glass": "^0.8.1",
@@ -36,6 +36,7 @@
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
     "react-native-web": "~0.21.0",
+    "react-native-webview": "^13.16.1",
     "react-native-worklets": "0.10.1"
   },
   "devDependencies": {

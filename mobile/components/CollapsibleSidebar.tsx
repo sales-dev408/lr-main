@@ -24,8 +24,9 @@ const QUICK_ACTIONS: NavItem[] = [
   { key: 'search', label: 'Search', icon: '⌕', href: '/search' },
 ];
 
-// Injected at the top of the tab list while NBA All-Star mode is on.
-const ALLSTAR_ITEM: NavItem = { key: 'all-star', label: 'NBA All-Star', icon: '🏀', href: '/all-star' };
+// The All-Star 2027 mini-app tab always leads the tab list, whether or not the
+// NBA theme mode is enabled app-wide.
+const ALLSTAR_ITEM: NavItem = { key: 'all-star', label: 'All-Star 2027', icon: '🏀', href: '/all-star' };
 
 // Sidebar order per the restructure brief: the divider line between the main
 // directory sections and the informational/settings entries is intentional.
@@ -55,7 +56,7 @@ const SETTINGS_ITEMS: NavItem[] = [
 export function CollapsibleSidebar() {
   const colors = useThemeColors();
   const { scheme } = useAppColorScheme();
-  const { tabFor, nbaAllStarEnabled } = useAppTheme();
+  const { tabFor } = useAppTheme();
   const { effectiveScale } = useDynamicType();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -172,7 +173,7 @@ export function CollapsibleSidebar() {
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 10 }}>
-        {(nbaAllStarEnabled ? [ALLSTAR_ITEM, ...PRIMARY_ITEMS] : PRIMARY_ITEMS).map(renderItem)}
+        {[ALLSTAR_ITEM, ...PRIMARY_ITEMS].map(renderItem)}
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
         {SECONDARY_ITEMS.map(renderItem)}
         <View style={[styles.divider, { backgroundColor: colors.border }]} />

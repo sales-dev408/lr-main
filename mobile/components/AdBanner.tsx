@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, useWindowDimensions } from 'react-native';
 import { Card, SectionTitle, Spinner } from '@/components/Ui';
 import { listAds } from '@/lib/api';
+import { openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { Ad } from '@/lib/types';
@@ -59,7 +60,7 @@ export function AdBanner({ slot, title = 'Sponsors' }: { slot?: number; title?: 
             key={ad.id}
             onPress={() => {
               if (ad.link_url) {
-                void Linking.openURL(ad.link_url);
+                openExternal(ad.link_url);
               }
             }}
             style={{

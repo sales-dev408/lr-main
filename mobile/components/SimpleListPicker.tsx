@@ -20,6 +20,7 @@ export function SimpleListPicker({
   label,
   itemNoun = 'item',
   allLabel = 'All',
+  allCount,
   showAll = true,
 }: {
   entries: SimpleListPickerEntry[];
@@ -28,6 +29,8 @@ export function SimpleListPicker({
   label: string;
   itemNoun?: string;
   allLabel?: string;
+  /** Override for the count shown beside the "All" row (default: sum of entry counts). */
+  allCount?: number;
   showAll?: boolean;
 }) {
   const colors = useThemeColors();
@@ -38,7 +41,10 @@ export function SimpleListPicker({
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState({ x: 0, y: 0, width: 0, height: 0 });
 
-  const total = useMemo(() => entries.reduce((sum, entry) => sum + entry.count, 0), [entries]);
+  const total = useMemo(
+    () => allCount ?? entries.reduce((sum, entry) => sum + entry.count, 0),
+    [entries, allCount],
+  );
   const selectedEntry = useMemo(() => entries.find((e) => e.value === selected), [entries, selected]);
   const hasSelection = Boolean(selectedEntry);
   const dark = scheme === 'dark';

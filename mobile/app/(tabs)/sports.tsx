@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { SimpleListPicker, type SimpleListPickerEntry } from '@/components/SimpleListPicker';
 import { fetchScoreboard, fetchStandings, CONFERENCES, DIVISIONS, SPORTS, type NcaaGame, type NcaaStanding } from '@/lib/ncaa';
 import { useSportsFavorites } from '@/lib/sportsFavorites';
+import { openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import {
@@ -72,7 +73,7 @@ function TeamEventCard({ event, url }: { event: TeamScheduleEvent; url: string }
   const { effectiveScale } = useDynamicType();
   return (
     <Pressable
-      onPress={() => void Linking.openURL(url)}
+      onPress={() => openExternal(url, event.title)}
       accessibilityRole="link"
       accessibilityLabel={`${event.title} — open the official schedule page`}
       style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}

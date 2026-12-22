@@ -38,10 +38,8 @@ export type DirectoryCategoryGroup = {
 export type DirectoryConfig = {
   /** vendorType values that belong to this page. */
   vendorTypes: string[];
-  /** Type filters offered on this page, rendered as a dropdown. */
+  /** Type filters merged into the cuisine dropdown (and matched by ?type= deep links). */
   typeOptions: DirectoryTypeOption[];
-  /** Label for the type dropdown (default 'Type'). */
-  typeLabel?: string;
   /** Offer the cuisine dropdown (restaurants pages). */
   cuisineFilter?: boolean;
   /** Screen layout: 'restaurants' = filters first, map last; 'directory' = map first. */
@@ -138,7 +136,6 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const { favorites, toggle: toggleFavorite, isFavorite } = useFavorites();
   const searchParams = useLocalSearchParams<{ type?: string; q?: string }>();
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
-  const [typeFilter, setTypeFilter] = useState<string>('All');
   const [cuisineFilter, setCuisineFilter] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [cuisineGroup, setCuisineGroup] = useState<string | null>(null);
@@ -176,16 +173,6 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     [vendors, pageVendorTypes],
   );
 
-  const activeTypeOption = useMemo(
-    () => config.typeOptions.find((o) => o.label === typeFilter) ?? config.typeOptions[0],
-    [config.typeOptions, typeFilter],
-  );
-
-  const allTypeLabel = useMemo(
-    () => config.typeOptions.find((o) => o.types === null)?.label ?? config.typeOptions[0]?.label ?? 'All',
-    [config.typeOptions],
-  );
-
   const load = useCallback(async () => {
     setError(null);
     try {
@@ -204,7 +191,9 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       if (typeof type === 'string' && type) {
         const match = config.typeOptions.find((o) => o.label === type || o.aliases?.includes(type));
         if (match) {
-          setTypeFilter(match.label);
+          // Dining types live in the cuisine dropdown: select the merged
+          // entry (or reset it for the types:null "All" option).
+          setCuisineGroup(match.types === null ? null : match.label);
           setCuisineFilter('');
         }
       }
@@ -284,30 +273,30 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     return group ? cuisineOptions.filter((c) => group.pattern.test(c)) : [];
   }, [cuisineGroup, cuisineOptions]);
 
-  const typeScopedVendors = useMemo(() => {
-    if (!activeTypeOption?.types && !activeTypeOption?.categories?.length) return pageVendors;
-    return pageVendors.filter((v) => vendorMatchesTypeOption(v, activeTypeOption));
-  }, [pageVendors, activeTypeOption]);
-
-  // Dropdown entries for the type filter — counted against pageVendors (before
-  // the type filter itself) so counts stay stable when a type is selected.
-  const typeEntries = useMemo(
+  // When the cuisine dropdown selection matches a dining-type option (e.g.
+  // 'Bar'), it filters by vendorType instead of cuisine family.
+  const cuisineTypeOption = useMemo(
     () =>
-      config.typeOptions
-        .filter((o) => o.types !== null)
-        .map((o) => ({
-          value: o.label,
-          label: o.label,
-          count: pageVendors.filter((v) => vendorMatchesTypeOption(v, o)).length,
-        })),
-    [config.typeOptions, pageVendors],
+      cuisineGroup
+        ? config.typeOptions.find((o) => o.types !== null && o.label === cuisineGroup) ?? null
+        : null,
+    [cuisineGroup, config.typeOptions],
   );
 
-  // Dropdown entries for the cuisine families — each family counts vendors
-  // whose cuisine value falls inside it; 'Other' buckets the rest.
+  // Dropdown entries for the merged cuisine filter: the page's dining-type
+  // options first, then cuisine families — each family counts vendors whose
+  // cuisine value falls inside it; 'Other' buckets the rest.
   const cuisineGroupEntries = useMemo(() => {
+    const typeEntries = config.typeOptions
+      .filter((o) => o.types !== null)
+      .map((o) => ({
+        value: o.label,
+        label: o.label,
+        count: pageVendors.filter((v) => vendorMatchesTypeOption(v, o)).length,
+      }))
+      .filter((e) => e.count > 0);
     const countFor = (cuisines: string[]) =>
-      typeScopedVendors.filter(
+      pageVendors.filter(
         (v) => v.cuisine && cuisines.some((c) => c.toLowerCase() === v.cuisine!.toLowerCase()),
       ).length;
     const entries = CUISINE_GROUPS.map((g) => ({
@@ -317,16 +306,16 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     })).filter((e) => e.count > 0);
     const otherCount = countFor(cuisineOptions.filter((c) => !CUISINE_GROUPS.some((g) => g.pattern.test(c))));
     if (otherCount > 0) entries.push({ value: 'Other', label: 'Other', count: otherCount });
-    return entries;
-  }, [cuisineOptions, typeScopedVendors]);
+    return [...typeEntries, ...entries];
+  }, [cuisineOptions, pageVendors, config.typeOptions]);
 
   const categoryOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const v of typeScopedVendors) {
+    for (const v of pageVendors) {
       if (v.category?.trim()) set.add(v.category.trim());
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [typeScopedVendors]);
+  }, [pageVendors]);
 
   // When the page config provides curated groups, the category dropdown shows
   // those instead of raw source-category strings; 'Other' buckets vendors whose
@@ -337,10 +326,10 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
         .map((group) => ({
           value: group.label,
           label: group.label,
-          count: typeScopedVendors.filter((v) => group.pattern.test(v.category ?? '')).length,
+          count: pageVendors.filter((v) => group.pattern.test(v.category ?? '')).length,
         }))
         .filter((entry) => entry.count > 0);
-      const otherCount = typeScopedVendors.filter(
+      const otherCount = pageVendors.filter(
         (v) => v.category?.trim() && !config.categoryGroups!.some((g) => g.pattern.test(v.category ?? '')),
       ).length;
       if (otherCount > 0) entries.push({ value: '__other__', label: 'Other', count: otherCount });
@@ -349,17 +338,17 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     return categoryOptions.map((c) => ({
       value: c,
       label: c,
-      count: typeScopedVendors.filter((v) => (v.category ?? '').trim() === c).length,
+      count: pageVendors.filter((v) => (v.category ?? '').trim() === c).length,
     }));
-  }, [config.categoryGroups, typeScopedVendors, categoryOptions]);
+  }, [config.categoryGroups, pageVendors, categoryOptions]);
 
   const filteredVendors = useMemo(() => {
     const term = searchTerm.trim();
     let scored: Map<string, number> | null = null;
-    let list = typeScopedVendors;
+    let list = pageVendors;
     if (term) {
       scored = new Map();
-      list = typeScopedVendors.filter((v) => {
+      list = pageVendors.filter((v) => {
         const s = searchScore([v.name, v.cuisine, v.station, v.address, v.city, v.category], term);
         if (s == null) return false;
         scored!.set(v.id, s);
@@ -369,10 +358,13 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
         list = [...list].sort((a, b) => scored!.get(a.id)! - scored!.get(b.id)!);
       }
     }
-    if (cuisineFilter) {
+    if (cuisineTypeOption) {
+      list = list.filter((v) => vendorMatchesTypeOption(v, cuisineTypeOption));
+    }
+    if (!cuisineTypeOption && cuisineFilter) {
       list = list.filter((v) => (v.cuisine ?? '').toLowerCase() === cuisineFilter.toLowerCase());
     }
-    if (!cuisineFilter && cuisineGroup) {
+    if (!cuisineTypeOption && !cuisineFilter && cuisineGroup) {
       if (cuisineGroup === 'Other') {
         list = list.filter((v) => !v.cuisine || !CUISINE_GROUPS.some((g) => g.pattern.test(v.cuisine ?? '')));
       } else {
@@ -395,7 +387,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       }
     }
     return list;
-  }, [typeScopedVendors, searchTerm, cuisineFilter, cuisineGroup, categoryFilter, config.categoryGroups]);
+  }, [pageVendors, searchTerm, cuisineFilter, cuisineGroup, cuisineTypeOption, categoryFilter, config.categoryGroups]);
 
   const groupedVendors = useMemo(() => {
     const groups = new Map<string, VendorListItem[]>();
@@ -598,22 +590,8 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     void toggleFavorite(id);
   }
 
-  function selectTypeOption(option: DirectoryTypeOption) {
-    if (option.types === null) {
-      // "All" is an explicit reset for the page: show every business in the
-      // tab even if cuisine/category sub-filters had been selected.
-      setTypeFilter(option.label);
-      setCuisineFilter('');
-      setCuisineGroup(null);
-      setCategoryFilter('');
-      return;
-    }
-    setTypeFilter(typeFilter === option.label ? allTypeLabel : option.label);
-    setCuisineFilter('');
-  }
-
   const hasActiveFilters = Boolean(
-    searchTerm.trim() || cuisineFilter || cuisineGroup || categoryFilter || typeFilter !== allTypeLabel,
+    searchTerm.trim() || cuisineFilter || cuisineGroup || categoryFilter,
   );
 
   function clearSearchAndFilters() {
@@ -622,7 +600,6 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     setCuisineFilter('');
     setCuisineGroup(null);
     setCategoryFilter('');
-    setTypeFilter(allTypeLabel);
   }
 
 
@@ -670,7 +647,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
           Search
         </AppButton>
       </View>
-      {config.cuisineFilter && cuisineOptions.length > 0 ? (
+      {config.cuisineFilter && cuisineGroupEntries.length > 0 ? (
         <View style={{ marginTop: 8, gap: 8 }}>
           <SimpleListPicker
             label="Cuisine Filter"
@@ -681,16 +658,17 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
               setCuisineFilter('');
             }}
             itemNoun="business"
-            allLabel="All cuisines"
+            allLabel="All"
+            allCount={pageVendors.length}
           />
-          {cuisineGroup && groupCuisines.length > 0 ? (
+          {cuisineGroup && !cuisineTypeOption && groupCuisines.length > 0 ? (
             <SimpleListPicker
               label={`${cuisineGroup} cuisine`}
               selected={cuisineFilter}
               entries={groupCuisines.map((c) => ({
                 value: c,
                 label: c.charAt(0).toUpperCase() + c.slice(1),
-                count: typeScopedVendors.filter((v) => (v.cuisine ?? '').toLowerCase() === c.toLowerCase()).length,
+                count: pageVendors.filter((v) => (v.cuisine ?? '').toLowerCase() === c.toLowerCase()).length,
               }))}
               onSelect={setCuisineFilter}
               itemNoun="business"
@@ -708,21 +686,6 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
             onSelect={setCategoryFilter}
             itemNoun="business"
             allLabel={config.categoryGroups?.length ? 'All categories' : 'All'}
-          />
-        </View>
-      ) : null}
-      {typeEntries.length > 0 ? (
-        <View style={{ marginTop: 8 }}>
-          <SimpleListPicker
-            label={config.typeLabel ?? 'Type'}
-            selected={typeFilter === allTypeLabel ? '' : typeFilter}
-            entries={typeEntries}
-            onSelect={(value) => {
-              const option = config.typeOptions.find((o) => (value ? o.label === value : o.types === null));
-              if (option) selectTypeOption(option);
-            }}
-            itemNoun="business"
-            allLabel={allTypeLabel}
           />
         </View>
       ) : null}
@@ -746,8 +709,8 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 }}>
         <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, flex: 1 }} allowFontScaling={false}>
           {hasActiveFilters
-            ? `${filteredVendors.length} match${filteredVendors.length === 1 ? '' : 'es'} · ${typeScopedVendors.length} total`
-            : `${typeScopedVendors.length} business${typeScopedVendors.length === 1 ? '' : 'es'}`}
+            ? `${filteredVendors.length} match${filteredVendors.length === 1 ? '' : 'es'} · ${pageVendors.length} total`
+            : `${pageVendors.length} business${pageVendors.length === 1 ? '' : 'es'}`}
         </Text>
         {hasActiveFilters ? (
           <AppButton variant="ghost" onPress={clearSearchAndFilters}>

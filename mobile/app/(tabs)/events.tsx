@@ -6,6 +6,7 @@ import { LinkifiedText } from '@/components/LinkifiedText';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
 import { SimpleListPicker } from '@/components/SimpleListPicker';
 import { getEvents } from '@/lib/api';
+import { openExternal } from '@/lib/links';
 import { searchScore } from '@/lib/search';
 // Automatic event notifications disabled - only admin can manually trigger push notifications
 // import { scheduleEventNotifications } from '@/lib/notifications';
@@ -175,8 +176,7 @@ export default function EventsScreen() {
 
   function openLink(url: string | null | undefined) {
     if (!url) return;
-    const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-    void Linking.openURL(normalized);
+    openExternal(url);
   }
 
   function callPhone(phone: string) {

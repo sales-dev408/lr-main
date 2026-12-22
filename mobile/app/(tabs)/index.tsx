@@ -6,7 +6,7 @@ import { AdBanner } from '@/components/AdBanner';
 import { AppButton, Card, FieldInput, Screen, SectionTitle } from '@/components/Ui';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
-import { useAppTheme } from '@/lib/appTheme';
+
 import { listVendors } from '@/lib/api';
 import { useFavorites } from '@/lib/favorites';
 import { BusinessModal } from '@/components/BusinessModal';
@@ -30,7 +30,6 @@ export default function HomeScreen() {
   const { width } = useWindowDimensions();
   const { effectiveScale } = useDynamicType();
   const colors = useThemeColors();
-  const { nbaAllStarEnabled } = useAppTheme();
   const router = useRouter();
   const { favorites } = useFavorites();
   const [searchQuery, setSearchQuery] = useState('');
@@ -90,6 +89,7 @@ export default function HomeScreen() {
         <Card>
           <SectionTitle title="Explore" subtitle="Dining, shopping, events, and more" />
           <View style={{ gap: 10 }}>
+            <QuickAction label="All-Star 2027 Guide" emoji="🏀" href="/all-star" />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
                 <QuickAction label="Restaurants & Bars" emoji="🍽" href="/restaurants" />
@@ -167,28 +167,26 @@ export default function HomeScreen() {
           </Card>
         ) : null}
 
-        {nbaAllStarEnabled ? (
-          <Card>
-            <SectionTitle title="NBA All-Star guide" subtitle="Plan your Phoenix All-Star trip by rail" />
-            <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale, lineHeight: 20 * effectiveScale }} allowFontScaling={false}>
-              Find events, game-day dining, hotels, and train times around the Valley Metro corridor.
-            </Text>
-            <View style={{ gap: 10, marginTop: 10 }}>
-              <Link href={"/all-star" as never} asChild>
-                <AppButton variant="secondary">🏀 All-Star events</AppButton>
-              </Link>
-              <Link href="/restaurants" asChild>
-                <AppButton variant="secondary">🍽 Game-day food & drinks</AppButton>
-              </Link>
-              <Link href="/hotels" asChild>
-                <AppButton variant="secondary">🏨 Hotels near the rail</AppButton>
-              </Link>
-              <Link href="/live" asChild>
-                <AppButton variant="secondary">⚡ Plan train times</AppButton>
-              </Link>
-            </View>
-          </Card>
-        ) : null}
+        <Card>
+          <SectionTitle title="NBA All-Star 2027" subtitle="Feb 19–21 · Downtown Phoenix" />
+          <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale, lineHeight: 20 * effectiveScale }} allowFontScaling={false}>
+            Events, voting, tickets, your personal schedule, and NBA news — plan your Phoenix All-Star trip by rail.
+          </Text>
+          <View style={{ gap: 10, marginTop: 10 }}>
+            <Link href={"/all-star" as never} asChild>
+              <AppButton variant="secondary">🏀 All-Star 2027 guide</AppButton>
+            </Link>
+            <Link href="/restaurants" asChild>
+              <AppButton variant="secondary">🍽 Game-day food & drinks</AppButton>
+            </Link>
+            <Link href="/hotels" asChild>
+              <AppButton variant="secondary">🏨 Hotels near the rail</AppButton>
+            </Link>
+            <Link href="/live" asChild>
+              <AppButton variant="secondary">⚡ Plan train times</AppButton>
+            </Link>
+          </View>
+        </Card>
 
         <AdBanner slot={1} />
 

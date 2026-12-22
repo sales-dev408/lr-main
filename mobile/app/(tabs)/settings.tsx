@@ -1,8 +1,9 @@
-import { Linking, ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Switch, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { AppButton, Banner, BrandHeader, Card, Screen, SectionTitle } from '@/components/Ui';
 import { AdBanner } from '@/components/AdBanner';
+import { openExternal } from '@/lib/links';
 import { getLocalRedemptions, toLocalAnalytics } from '@/lib/localStats';
 import { useAppColorScheme } from '@/lib/colorScheme';
 import { useAppTheme } from '@/lib/appTheme';
@@ -99,10 +100,10 @@ export default function SettingsScreen() {
 
         <Card>
           <SectionTitle title="About & Legal" subtitle="Website, terms, and privacy" />
-          <AppButton variant="secondary" onPress={() => void Linking.openURL(WEBSITE_URL)}>Open website</AppButton>
-          <AppButton variant="secondary" onPress={() => void Linking.openURL(TERMS_URL)}>Terms of Use</AppButton>
-          <AppButton variant="secondary" onPress={() => void Linking.openURL(PRIVACY_URL)}>Privacy Policy</AppButton>
-          <AppButton variant="secondary" onPress={() => void Linking.openURL(EULA_URL)}>EULA</AppButton>
+          <AppButton variant="secondary" onPress={() => openExternal(WEBSITE_URL, 'Light Rail Deals')}>Open website</AppButton>
+          <AppButton variant="secondary" onPress={() => openExternal(TERMS_URL, 'Terms of Use')}>Terms of Use</AppButton>
+          <AppButton variant="secondary" onPress={() => openExternal(PRIVACY_URL, 'Privacy Policy')}>Privacy Policy</AppButton>
+          <AppButton variant="secondary" onPress={() => openExternal(EULA_URL, 'EULA')}>EULA</AppButton>
         </Card>
 
         <Card>

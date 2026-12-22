@@ -1,5 +1,6 @@
-import { Linking, Platform, Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 import type { VendorListItem } from './types';
+import { openExternal } from './links';
 import { WEBSITE_URL } from './theme';
 
 export async function shareDeal(vendor: VendorListItem): Promise<void> {
@@ -15,7 +16,7 @@ export async function shareDeal(vendor: VendorListItem): Promise<void> {
         // Fall back to opening the website.
       }
     }
-    await Linking.openURL(WEBSITE_URL);
+    openExternal(WEBSITE_URL, 'Light Rail Deals');
     return;
   }
 

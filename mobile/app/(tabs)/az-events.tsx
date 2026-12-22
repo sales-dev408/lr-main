@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, SectionList, Text, View } from 'react-native';
+import { Pressable, SectionList, Text, View } from 'react-native';
 import { Link } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Screen, SectionTitle } from '@/components/Ui';
+import { openExternal } from '@/lib/links';
 import {
   AZ_ADMISSION_COLORS,
   AZ_ADMISSION_LABELS,
@@ -165,7 +166,7 @@ export default function AzEventsScreen() {
         )}
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => void Linking.openURL(item.url)}
+            onPress={() => openExternal(item.url, item.name)}
             accessibilityRole="link"
             accessibilityLabel={`${item.name} — open event website`}
             style={({ pressed }) => ({

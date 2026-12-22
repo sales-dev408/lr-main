@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppButton, Card, Screen, SectionTitle } from '@/components/Ui';
+import { openExternal } from '@/lib/links';
 import { useLegalAcceptance } from '@/lib/legalAcceptance';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
@@ -12,7 +13,7 @@ function LegalLink({ url, children }: { url: string; children: string }) {
   const { effectiveScale } = useDynamicType();
   return (
     <Text
-      onPress={() => void Linking.openURL(url)}
+      onPress={() => openExternal(url, children)}
       accessibilityRole="link"
       style={{ color: colors.brand, textDecorationLine: 'underline', fontSize: 14 * effectiveScale }}
       allowFontScaling={false}

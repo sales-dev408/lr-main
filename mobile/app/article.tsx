@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Image, Linking, ScrollView, Text, useWindowDimensions } from 'react-native';
+import { Image, ScrollView, Text, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { AppButton, Banner, Card, Screen, Spinner } from '@/components/Ui';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { getAppState } from '@/lib/api';
+import { openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { ContentBlock } from '@/lib/types';
@@ -64,10 +65,7 @@ export default function ArticleScreen() {
             {externalUrl ? (
               <AppButton
                 variant="secondary"
-                onPress={() => {
-                  const url = externalUrl as string;
-                  void Linking.openURL(url.includes('://') ? url : `https://${url}`);
-                }}
+                onPress={() => openExternal(externalUrl as string, item.title)}
               >
                 {item.kind === 'file' ? 'Open file' : 'Open link'}
               </AppButton>

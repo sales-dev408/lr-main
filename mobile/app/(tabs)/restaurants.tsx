@@ -1,7 +1,8 @@
 import { BusinessDirectory } from '@/components/BusinessDirectory';
 
-// Restaurants & Bars — the dining slice of the old Browse tab. Keeps the
-// cuisine selector and accepts the legacy ?type= deep links from Browse.
+// Restaurants & Bars — the dining slice of the old Browse tab. The dining
+// types are merged into the cuisine selector, which also accepts the legacy
+// ?type= deep links from Browse.
 export default function RestaurantsScreen() {
   return (
     <BusinessDirectory
@@ -13,7 +14,6 @@ export default function RestaurantsScreen() {
         vendorTypes: ['restaurant', 'bar', 'cafe'],
         cuisineFilter: true,
         searchHint: 'Try "pizza", "sushi", or "cocktails"',
-        typeLabel: 'Dining Type',
         typeOptions: [
           { label: 'All', types: null, aliases: ['Bars & Restaurants'] },
           { label: 'Restaurant', types: ['restaurant'] },

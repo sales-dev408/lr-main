@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { clearVersionCache, listApartments } from '@/lib/api';
+import { openDirections, openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import MapView, { Marker, type Region } from '@/components/MapView';
@@ -423,7 +424,7 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
                 ) : null}
                 {selected.website ? (
                   <Text
-                    onPress={() => void Linking.openURL(normalizeWebsite(selected.website!))}
+                    onPress={() => openExternal(normalizeWebsite(selected.website!), selected.name)}
                     accessibilityRole="link"
                     accessibilityLabel={`Open ${selected.name} website`}
                     style={{ color: colors.brand, fontSize: 14 * effectiveScale, fontWeight: '600', textDecorationLine: 'underline' }}
@@ -437,20 +438,14 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
                     <AppButton
                       variant="secondary"
                       onPress={() =>
-                        void Linking.openURL(
-                          Platform.select({
-                            ios: `maps:?q=${encodeURIComponent([selected.address, selected.city].filter(Boolean).join(', '))}`,
-                            android: `geo:0,0?q=${encodeURIComponent([selected.address, selected.city].filter(Boolean).join(', '))}`,
-                            default: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([selected.address, selected.city].filter(Boolean).join(', '))}`,
-                          }) ?? '',
-                        )
+                        openDirections([selected.address, selected.city].filter(Boolean).join(', '))
                       }
                     >
                       Get directions
                     </AppButton>
                   ) : null}
                   {selected.website ? (
-                    <AppButton variant="secondary" onPress={() => void Linking.openURL(normalizeWebsite(selected.website!))}>
+                    <AppButton variant="secondary" onPress={() => openExternal(normalizeWebsite(selected.website!), selected.name)}>
                       Visit website
                     </AppButton>
                   ) : null}

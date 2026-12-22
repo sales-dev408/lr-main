@@ -43,6 +43,7 @@ export default function RootLayout() {
                 <Stack.Screen name="admin/theme" />
                 <Stack.Screen name="discount" />
                 <Stack.Screen name="article" />
+                <Stack.Screen name="webview" />
               </Stack>
               </DynamicTypeProvider>
             </LegalAcceptanceProvider>

@@ -8,6 +8,7 @@ import { useAppColorScheme } from '@/lib/colorScheme';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import { useFavorites } from '@/lib/favorites';
+import { openDirections, openExternal } from '@/lib/links';
 import { posthog } from '@/lib/posthog';
 import { shareDeal } from '@/lib/share';
 import { findStop } from '@/lib/stops';
@@ -54,13 +55,7 @@ export function BusinessModal({ vendor, onClose }: Props) {
 
   function openMaps() {
     if (!vendor?.address) return;
-    void Linking.openURL(
-      Platform.select({
-        ios: `maps:?q=${encodeURIComponent(vendor.address)}`,
-        android: `geo:0,0?q=${encodeURIComponent(vendor.address)}`,
-        default: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(vendor.address)}`,
-      }) ?? '',
-    );
+    openDirections(vendor.address);
   }
 
   function openDiscount() {
@@ -163,7 +158,7 @@ export function BusinessModal({ vendor, onClose }: Props) {
             {vendor.website ? (
               <Text
                 accessibilityRole="link"
-                onPress={() => void Linking.openURL(normalizeWebsite(vendor.website!))}
+                onPress={() => openExternal(normalizeWebsite(vendor.website!), vendor.name)}
                 style={{ color: colors.brand, fontSize: 14 * effectiveScale, textDecorationLine: 'underline' }}
                 allowFontScaling={false}
                 numberOfLines={1}
@@ -198,7 +193,7 @@ export function BusinessModal({ vendor, onClose }: Props) {
                   </AppButton>
                 ) : null}
                 {vendor.website ? (
-                  <AppButton variant="secondary" onPress={() => void Linking.openURL(normalizeWebsite(vendor.website!))} style={{ flexGrow: 1 }}>
+                  <AppButton variant="secondary" onPress={() => openExternal(normalizeWebsite(vendor.website!), vendor.name)} style={{ flexGrow: 1 }}>
                     Website
                   </AppButton>
                 ) : null}
