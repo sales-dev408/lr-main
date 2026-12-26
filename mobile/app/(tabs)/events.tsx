@@ -85,6 +85,15 @@ function filterByViewMode(events: RssEvent[], mode: ViewMode): RssEvent[] {
   });
 }
 
+function eventLinkLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return host ? `🌐 Event details · ${host}` : '🌐 Event details';
+  } catch {
+    return '🌐 Event details';
+  }
+}
+
 function formatPhoneForDisplay(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.length === 10) {
@@ -380,12 +389,12 @@ export default function EventsScreen() {
                 <Text
                   onPress={() => openLink(item.link)}
                   accessibilityRole="link"
-                  accessibilityLabel={`Open event link: ${item.link}`}
-                  accessibilityHint="Opens the event website"
+                  accessibilityLabel={`Open event details for ${item.title}`}
+                  accessibilityHint={`Opens ${item.link}`}
                   style={{ color: colors.brand, fontWeight: '600', fontSize: 14 * effectiveScale, textDecorationLine: 'underline' }}
                   allowFontScaling={false}
                 >
-                  🌐 {item.link}
+                  {eventLinkLabel(item.link)}
                 </Text>
               ) : null}
             </View>

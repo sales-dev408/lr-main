@@ -2,6 +2,7 @@ import { InteractionManager } from 'react-native';
 import { getApiBaseUrl } from './config';
 import { ApiError } from './errors';
 import { fetchCached } from './cache';
+import { EVENT_LINK_FALLBACKS } from './eventLinkFallbacks';
 import type {
   Ad,
   AdminAuthProfile,
@@ -280,6 +281,23 @@ function loadBundledSeed(): Record<string, unknown> | null {
   return bundledSeed;
 }
 
+function normalizeEvent(input: RssEvent): RssEvent {
+  const description = input.description ?? null;
+  // Legacy admin events stored their source URL as a final "Link:" line in
+  // the description instead of the event_link column. Promote that URL to the
+  // structured field and hide the bookkeeping line from the card copy.
+  const linkMatch = /(?:^|\n)\s*Link:\s*(https?:\/\/\S+)\s*$/im.exec(description ?? '');
+  const extractedLink = linkMatch?.[1] ?? null;
+  const cleanedDescription = linkMatch && description
+    ? description.replace(linkMatch[0], '').replace(/\n{3,}/g, '\n\n').trimEnd()
+    : description;
+  return {
+    ...input,
+    description: cleanedDescription,
+    link: input.link ?? extractedLink ?? EVENT_LINK_FALLBACKS[input.id] ?? null,
+  };
+}
+
 function normalizeAppState(raw: Record<string, unknown>): AppState {
   const stops = Array.isArray(raw.stops) ? (raw.stops as Record<string, unknown>[]).map(normalizeStop) : [];
   const cityByStop = new Map(stops.map((stop) => [stop.name, stop.city]));
@@ -301,7 +319,7 @@ function normalizeAppState(raw: Record<string, unknown>): AppState {
     vendors,
     apartments: Array.isArray(raw.apartments) ? (raw.apartments as Record<string, unknown>[]).map(normalizeApartment) : [],
     realEstate: Array.isArray(raw.realEstate) ? (raw.realEstate as Record<string, unknown>[]).map(normalizeRealEstate) : [],
-    events: Array.isArray(raw.events) ? (raw.events as RssEvent[]) : [],
+    events: Array.isArray(raw.events) ? (raw.events as RssEvent[]).map(normalizeEvent) : [],
     theme: (raw.theme as ThemeSettings) ?? ({} as ThemeSettings),
     stops,
     ads: Array.isArray(raw.ads) ? (raw.ads as Ad[]) : [],
@@ -592,7 +610,7 @@ export async function getEvents(): Promise<RssEvent[]> {
   if (state?.events?.length) {
     return state.events;
   }
-  return fetchCached('events', () => apiRequest<RssEvent[]>('/events'), 15 * 60 * 1000);
+  return fetchCached('events', async () => (await apiRequest<RssEvent[]>('/events')).map(normalizeEvent), 15 * 60 * 1000);
 }
 
 // Public endpoint — records the first-run legal acceptance server-side with
