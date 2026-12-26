@@ -285,12 +285,12 @@ function normalizeEvent(input: RssEvent): RssEvent {
   const description = input.description ?? null;
   // Legacy admin events stored their source URL as a final "Link:" line in
   // the description instead of the event_link column. Promote that URL to the
-  // structured field and hide the bookkeeping line from the card copy.
+  // structured field; hide the bookkeeping line only when it is redundant.
   const linkMatch = /(?:^|\n)[ \t]*Link:[ \t]*(https?:\/\/\S+)\s*$/i.exec(description ?? '');
   const extractedLink = linkMatch?.[1] ?? null;
   const structuredLink = input.link?.trim() ? input.link.trim() : null;
-  const extractedIsStructured = structuredLink != null && structuredLink !== extractedLink;
-  const cleanedDescription = linkMatch && description && !extractedIsStructured
+  const hasDistinctStructuredLink = structuredLink != null && structuredLink !== extractedLink;
+  const cleanedDescription = linkMatch && description && !hasDistinctStructuredLink
     ? description.replace(linkMatch[0], '').replace(/\n{3,}/g, '\n\n').trimEnd()
     : description;
   return {
