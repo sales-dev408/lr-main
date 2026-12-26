@@ -325,7 +325,14 @@ function rememberAppState(version: string, state: AppState, source: MemoSource):
 }
 
 async function readCachedSnapshot(): Promise<{ version: string; state: AppState } | null> {
-  const cachedData = await getItem(APP_STATE_DATA_KEY);
+  let cachedData: string | null;
+  try {
+    cachedData = await getItem(APP_STATE_DATA_KEY);
+  } catch {
+    // Android can fail to read an oversized AsyncStorage row before JSON parsing
+    // is ever reached. Treat the cache as absent so network/seed fallbacks run.
+    return null;
+  }
   if (!cachedData) return null;
   try {
     const state = JSON.parse(cachedData) as AppState;
