@@ -373,6 +373,9 @@ async function readCachedSnapshot(): Promise<{ version: string; state: AppState 
   if (!cachedData) return null;
   try {
     const state = JSON.parse(cachedData) as AppState;
+    // Snapshots can outlive JavaScript releases. Re-run event normalization so
+    // rows cached before link extraction/fallbacks existed still gain buttons.
+    state.events = Array.isArray(state.events) ? state.events.map(normalizeEvent) : [];
     setStops(state.stops ?? []);
     // Snapshots written before stops were embedded are repaired in the
     // background rather than blocking the first render on another request.
