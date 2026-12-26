@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { InteractionManager } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { AdminProvider } from '@/lib/admin';
@@ -6,26 +7,43 @@ import { AppThemeProvider } from '@/lib/appTheme';
 import { ColorSchemeProvider } from '@/lib/colorScheme';
 import { LegalAcceptanceProvider } from '@/lib/legalAcceptance';
 import { DynamicTypeProvider } from '@/lib/dynamicType';
-import { initPushNotifications, listenForNotifications } from '@/lib/notifications';
 import { getAppState } from '@/lib/api';
-import { syncWidgetItems } from '@/lib/widgetFeed';
 import { PostHogRoot } from '@/lib/posthog';
 
+type NotificationsApi = typeof import('@/lib/notifications');
+type WidgetFeedApi = typeof import('@/lib/widgetFeed');
+
 export default function RootLayout() {
-  // Mirror received push notifications into the local inbox for the
-  // Notifications tab, starting as early as possible in the app lifecycle.
-  useEffect(() => listenForNotifications(), []);
-  // Anonymous push registration: any install can receive admin-sent alerts —
-  // no account needed. Registration only happens after OS permission.
-  useEffect(() => { void initPushNotifications(); }, []);
-  // Warm the app-state snapshot once per launch: a tiny /api/app/version check
-  // decides whether the cached snapshot needs re-downloading. Every directory
-  // screen then reads the same cached data — this is the only backend traffic
-  // the browsing experience produces. The resolved state is also pushed to
-  // the iOS home-screen widget (rotating deals/games/events) via the shared
-  // app group.
+  // Push registration, inbox hydration, and widget writes are important but
+  // not first-frame work. Loading those modules after the initial navigation
+  // transition keeps the splash-to-home path small and responsive.
   useEffect(() => {
-    void getAppState().then((state) => syncWidgetItems(state));
+    let cleanupNotifications: (() => void) | undefined;
+    let cancelled = false;
+    const task = InteractionManager.runAfterInteractions(() => {
+      if (cancelled) return;
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const notifications = require('@/lib/notifications') as NotificationsApi;
+      cleanupNotifications = notifications.listenForNotifications();
+      void notifications.initPushNotifications();
+    });
+    return () => {
+      cancelled = true;
+      task.cancel();
+      cleanupNotifications?.();
+    };
+  }, []);
+
+  // Warm the app-state snapshot once per launch. Directory screens share the
+  // same in-memory/local snapshot; freshness is reconciled in the background.
+  useEffect(() => {
+    void getAppState().then((state) => {
+      InteractionManager.runAfterInteractions(() => {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const widgetFeed = require('@/lib/widgetFeed') as WidgetFeedApi;
+        widgetFeed.syncWidgetItems(state);
+      });
+    });
   }, []);
   return (
     <PostHogRoot>

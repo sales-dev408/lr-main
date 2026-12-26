@@ -1,18 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { Pressable, SectionList, Text, View } from 'react-native';
+import { Platform, Pressable, SectionList, Text, View } from 'react-native';
 import { Link } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Screen, SectionTitle } from '@/components/Ui';
 import { openExternal } from '@/lib/links';
-import {
-  AZ_ADMISSION_COLORS,
-  AZ_ADMISSION_LABELS,
-  AZ_EVENT_MONTHS,
-  azEventMatchesMode,
-  azEventRange,
-  type AzAdmission,
-  type AzEvent,
-  type AzViewMode,
-} from '@/lib/azEvents';
+import type { AzAdmission, AzEvent, AzViewMode } from '@/lib/azEvents';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
@@ -21,6 +12,19 @@ interface MonthSection {
   title: string;
   index: number;
   data: AzEvent[];
+}
+
+type AzEventsModule = typeof import('@/lib/azEvents');
+
+let azEventsCache: AzEventsModule | null = null;
+
+function getAzEvents(): AzEventsModule {
+  if (!azEventsCache) {
+    // The statewide events dataset is large; evaluate it only for this tab.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    azEventsCache = require('@/lib/azEvents') as AzEventsModule;
+  }
+  return azEventsCache;
 }
 
 const LEGEND: { kind: AzAdmission; label: string }[] = [
@@ -40,8 +44,8 @@ const VIEW_MODES: { value: AzViewMode; label: string }[] = [
 function AdmissionDot({ kind }: { kind: AzAdmission }) {
   return (
     <View
-      style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: AZ_ADMISSION_COLORS[kind] }}
-      accessibilityLabel={AZ_ADMISSION_LABELS[kind]}
+      style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: getAzEvents().AZ_ADMISSION_COLORS[kind] }}
+      accessibilityLabel={getAzEvents().AZ_ADMISSION_LABELS[kind]}
     />
   );
 }
@@ -59,13 +63,13 @@ export default function AzEventsScreen() {
     // Past events drop off automatically once their last day has ended.
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    return AZ_EVENT_MONTHS.map((m) => ({
+    return getAzEvents().AZ_EVENT_MONTHS.map((m) => ({
       title: m.month,
       index: 0,
       data: m.events.filter((event) => {
-        const range = azEventRange(event.date, m.month);
+        const range = getAzEvents().azEventRange(event.date, m.month);
         if (range && range.end.getTime() < today.getTime()) return false;
-        return azEventMatchesMode(event, m.month, viewMode);
+        return getAzEvents().azEventMatchesMode(event, m.month, viewMode);
       }),
     }))
       .filter((s) => s.data.length > 0)
@@ -151,6 +155,11 @@ export default function AzEventsScreen() {
         contentContainerStyle={{ paddingBottom: 32 }}
         onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 400)}
         scrollEventThrottle={200}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        updateCellsBatchingPeriod={30}
+        removeClippedSubviews={Platform.OS !== 'web'}
         onScrollToIndexFailed={() => {
           const target = pendingSection.current;
           if (target != null) {

@@ -412,6 +412,11 @@ export default function EventsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: listPadding, paddingBottom: 32, paddingTop: 4 }}
         columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={30}
+        removeClippedSubviews={Platform.OS !== 'web'}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
         ListHeaderComponent={header}
         onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 400)}
