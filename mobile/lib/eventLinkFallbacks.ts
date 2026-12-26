@@ -8,8 +8,8 @@ export const EVENT_LINK_FALLBACKS: Record<string, string> = {
   // Downtown Phoenix New Year events
   'custom::b3154fed-0fc7-4f92-8fbe-74049de817d8': 'https://www.nba.com/suns/game/0022600485-knicks-vs-suns-phoenix-az-12-31-2026',
   'custom::395f2663-4599-4f4e-a0c5-bf3969768a3b': 'https://www.valleybarphx.com/tm-event/valley-bars-5th-annual-nye-block-party/',
-  'custom::6aac9f0e-d80e-4899-a6d7-e8c6cd013123': 'https://walterstudios.com/',
-  'custom::1d9e1fa9-4b33-4940-8530-9275e6a050f9': 'https://turquoisewinebar.com/rooseveltevents',
+  'custom::6aac9f0e-d80e-4899-a6d7-e8c6cd013123': 'https://walterstudios.com/calendar/',
+  'custom::1d9e1fa9-4b33-4940-8530-9275e6a050f9': 'https://www.eventbrite.com/e/phoenix-new-years-eve-bar-crawl-2027-nye-party-the-countdown-crawl-tickets-2004691370855',
   'custom::6b031d09-d311-4a5d-9cb6-9a00900314ae': 'https://www.livenation.com/event/1A_Zk4JGkdhnbpp/emo-nite-at-phoenix-arizona',
   'custom::2f3afd80-9bae-4e5a-8c7f-b57a42872ca5': 'https://www.thepemberton.com/calendar/thursday-night-fever',
   'custom::a6752ef0-e230-44a6-b18e-f1c3927baa46': 'https://www.foundrehotels.com/foundre-phoenix-hollywood-noir-new-years-eve-party/',
