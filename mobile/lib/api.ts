@@ -291,10 +291,11 @@ function normalizeEvent(input: RssEvent): RssEvent {
   const cleanedDescription = linkMatch && description
     ? description.replace(linkMatch[0], '').replace(/\n{3,}/g, '\n\n').trimEnd()
     : description;
+  const structuredLink = input.link?.trim() ? input.link.trim() : null;
   return {
     ...input,
     description: cleanedDescription,
-    link: input.link ?? extractedLink ?? EVENT_LINK_FALLBACKS[input.id] ?? null,
+    link: structuredLink ?? extractedLink ?? EVENT_LINK_FALLBACKS[input.id] ?? null,
   };
 }
 
