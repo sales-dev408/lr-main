@@ -1,12 +1,27 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { BrandHeader, Card, GlassCard, Pill, Screen, SectionTitle } from '@/components/Ui';
 import { ZoomableImage } from '@/components/ZoomableImage';
 import { useDynamicType } from '@/lib/dynamicType';
 import { useThemeColors } from '@/lib/useThemeColors';
-import { SCHEDULES, type DayType, type Direction, type LineId } from '@/lib/liveSchedules';
+import type { DayType, Direction, LineId } from '@/lib/liveSchedules';
 
 const SIDEBAR_BREAKPOINT = 600;
+
+type SchedulesModule = typeof import('@/lib/liveSchedules');
+type Schedules = SchedulesModule['SCHEDULES'];
+
+let schedulesCache: Schedules | null = null;
+
+function getSchedules(): Schedules {
+  if (!schedulesCache) {
+    // The generated timetable is large and only needed when this tab renders.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    schedulesCache = (require('@/lib/liveSchedules') as SchedulesModule).SCHEDULES;
+  }
+  return schedulesCache;
+}
 
 type LineInfo = {
   name: string;
@@ -99,7 +114,7 @@ function formatArrival(minutes: number) {
 
 function scheduleFor(date: Date, line: LineId, direction: Direction) {
   const day = dayType(date);
-  const lineSchedules = SCHEDULES[line];
+  const lineSchedules = getSchedules()[line];
   if (!lineSchedules) return null;
   const daySchedule = lineSchedules[day];
   if (!daySchedule) return null;
@@ -117,7 +132,7 @@ function formatTime(date: Date) {
  */
 function stationsForLine(line: LineInfo): string[] {
   for (const day of ['weekday', 'saturday', 'sunday'] as DayType[]) {
-    const stations = SCHEDULES[line.line]?.[day]?.[line.direction]?.stations;
+    const stations = getSchedules()[line.line]?.[day]?.[line.direction]?.stations;
     if (stations && stations.length > 0) return stations;
   }
   return [];
@@ -318,10 +333,16 @@ export default function LiveTrainsScreen() {
 
   const compact = width < SIDEBAR_BREAKPOINT;
 
-  useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 5000);
-    return () => clearInterval(interval);
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      setNow(new Date());
+      // Arrival and clock precision is minute-level. Ticking twice a minute is
+      // enough, and the interval stops entirely when this tab loses focus
+      // instead of rerendering six hidden schedule cards forever.
+      const interval = setInterval(() => setNow(new Date()), 30_000);
+      return () => clearInterval(interval);
+    }, []),
+  );
 
   const phoenixNow = toPhoenixTime(now);
 

@@ -1,19 +1,14 @@
 import { ActivityIndicator, Image, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type PressableProps, type TextInputProps, type ViewProps } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useRef, type ReactNode } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { APPLE_TRADEMARK_NOTICE } from '@/lib/theme';
+import { APPLE_TRADEMARK_NOTICE, type ThemeColors } from '@/lib/theme';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import { useAppColorScheme } from '@/lib/colorScheme';
 
-function useUiStyles() {
-  const colors = useThemeColors();
-  const { effectiveScale } = useDynamicType();
-  const { width } = useWindowDimensions();
-
-  return useMemo(() => {
+function createUiStyles(colors: ThemeColors, effectiveScale: number, width: number) {
     const multiplier = effectiveScale;
     const scale = (size: number) => size * multiplier;
     // Use slightly smaller padding on narrow screens so content fits better.
@@ -127,7 +122,31 @@ function useUiStyles() {
         color: colors.ink,
       },
     });
-  }, [colors, effectiveScale, width]);
+}
+
+type UiStyles = ReturnType<typeof createUiStyles>;
+
+// Every Card/Button/SectionTitle used to allocate the same large StyleSheet
+// again. Directory rows contain several of these components, so cache the
+// styles for the shared theme/scale/viewport combination instead.
+const uiStylesCache = new WeakMap<ThemeColors, Map<string, UiStyles>>();
+
+function useUiStyles(): UiStyles {
+  const colors = useThemeColors();
+  const { effectiveScale } = useDynamicType();
+  const { width } = useWindowDimensions();
+  const key = `${effectiveScale}:${width}`;
+  let entries = uiStylesCache.get(colors);
+  if (!entries) {
+    entries = new Map();
+    uiStylesCache.set(colors, entries);
+  }
+  let styles = entries.get(key);
+  if (!styles) {
+    styles = createUiStyles(colors, effectiveScale, width);
+    entries.set(key, styles);
+  }
+  return styles;
 }
 
 function textFromChildren(children: ReactNode): string | undefined {

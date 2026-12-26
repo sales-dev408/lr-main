@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -39,10 +39,13 @@ const SECTIONS: { key: Section; label: string }[] = [
 // ---------------------------------------------------------------------------
 function useCountdown(target: Date) {
   const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30 * 1000);
-    return () => clearInterval(id);
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      setNow(Date.now());
+      const id = setInterval(() => setNow(Date.now()), 30 * 1000);
+      return () => clearInterval(id);
+    }, []),
+  );
   const diff = target.getTime() - now;
   if (diff <= 0) return null;
   const days = Math.floor(diff / 86400000);

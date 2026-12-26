@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, Modal, Platform, Pressable, RefreshControl, SectionList, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
-import { clearVersionCache, listApartments } from '@/lib/api';
+import { clearVersionCache, listApartments, subscribeAppState } from '@/lib/api';
 import { openDirections, openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
@@ -33,10 +33,18 @@ function initialRegion(apartments: ApartmentRecord[]): Region {
   return { latitude: first.latitude!, longitude: first.longitude!, latitudeDelta: 0.2, longitudeDelta: 0.2 };
 }
 
+type ListingRow = ApartmentRecord | { id: string; empty: true };
+type ListingSection = {
+  station: string;
+  items: ApartmentRecord[];
+  collapsed: boolean;
+  data: ListingRow[];
+};
+
 export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
   const colors = useThemeColors();
   const { effectiveScale } = useDynamicType();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const mapHeight = Math.min(300, Math.max(180, width * 0.5));
   const searchParams = useLocalSearchParams<{ q?: string }>();
   const [apartments, setApartments] = useState<ApartmentRecord[]>([]);
@@ -46,29 +54,37 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
   const [region, setRegion] = useState<Region | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  // Applied term — only updates when the user submits the search.
+  // Applied term — debounced while typing so filtering stays off the keypress path.
   const [searchTerm, setSearchTerm] = useState('');
   // Stops jumped to that have no listings — rendered as empty sections.
   const [revealedStops, setRevealedStops] = useState<Set<string>>(new Set());
-  const scrollRef = useRef<ScrollView>(null);
-  const stationOffsets = useRef<Map<string, number>>(new Map());
-  const jumpIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pendingJumpStation = useRef<string | null>(null);
+  const [collapsedStations, setCollapsedStations] = useState<Set<string>>(new Set());
+  const [jumpedStation, setJumpedStation] = useState<string | null>(null);
+  const listRef = useRef<SectionList<ListingRow, ListingSection>>(null);
+  const jumpTargetRef = useRef<{ station: string; at: number; attempts: number } | null>(null);
+  const listSectionsRef = useRef<ListingSection[]>([]);
+  const scrollYRef = useRef(0);
+  const [jumpRequest, setJumpRequest] = useState<{ station: string; at: number } | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const nounPlural = kind === 'hotel' ? 'hotels' : 'apartments';
 
+  const applyListingData = useCallback((data: ApartmentRecord[]) => {
+    const filteredByKind = data.filter((a) => a.listingType === kind);
+    setApartments(filteredByKind);
+    setRegion((prev) => prev ?? initialRegion(filteredByKind));
+  }, [kind]);
+
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await listApartments();
-      const filteredByKind = data.filter((a) => a.listingType === kind);
-      setApartments(filteredByKind);
-      setRegion((prev) => prev ?? initialRegion(filteredByKind));
+      applyListingData(await listApartments());
     } catch (err) {
       setError(err instanceof Error ? err.message : `Unable to load ${nounPlural}`);
     }
-  }, [kind, nounPlural]);
+  }, [applyListingData, nounPlural]);
+
+  useEffect(() => subscribeAppState((state) => applyListingData(state.apartments)), [applyListingData]);
 
   useFocusEffect(
     useCallback(() => {
@@ -91,6 +107,11 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
     setSearch(searchParams.q);
     setSearchTerm(searchParams.q);
   }
+
+  useEffect(() => {
+    const id = setTimeout(() => setSearchTerm(search.trim()), 160);
+    return () => clearTimeout(id);
+  }, [search]);
 
   async function onRefresh() {
     setRefreshing(true);
@@ -134,6 +155,24 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
     return new Map([...groups.entries()].sort((a, b) => compareStops(a[0], b[0])));
   }, [filtered, revealedStops]);
 
+  const listSections = useMemo<ListingSection[]>(
+    () =>
+      Array.from(grouped.entries()).map(([station, items]) => {
+        const collapsed = collapsedStations.has(station);
+        return {
+          station,
+          items,
+          collapsed,
+          data: items.length === 0 ? [{ id: `empty-${station}`, empty: true as const }] : collapsed ? [] : items,
+        };
+      }),
+    [grouped, collapsedStations],
+  );
+
+  useEffect(() => {
+    listSectionsRef.current = listSections;
+  }, [listSections]);
+
   const stopEntries = useMemo(() => {
     const counts = new Map<string, number>();
     for (const a of apartments) {
@@ -156,6 +195,19 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
   }, [apartments]);
 
   const jumpToStation = useCallback((station: string) => {
+    // Keep the destination expanded and collapse the rest so far jumps do not
+    // have to measure every listing row first. Rail-stop order is unchanged.
+    setJumpedStation(station);
+    setCollapsedStations(() => {
+      const next = new Set<string>();
+      for (const stop of getStops()) {
+        if (stop.name !== station) next.add(stop.name);
+      }
+      for (const section of listSectionsRef.current) {
+        if (section.station !== station) next.add(section.station);
+      }
+      return next;
+    });
     // Reveal an empty section for stops with no listings so the jump always
     // lands on real content.
     setRevealedStops((prev) => {
@@ -168,193 +220,301 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
     if (stop?.latitude != null && stop?.longitude != null) {
       setRegion({ latitude: stop.latitude, longitude: stop.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 });
     }
-    if (jumpIntervalRef.current) {
-      clearInterval(jumpIntervalRef.current);
-    }
-    pendingJumpStation.current = station;
-    let attempts = 0;
-    const id = setInterval(() => {
-      attempts++;
-      const offset = stationOffsets.current.get(station);
-      if (offset != null) {
-        clearInterval(id);
-        jumpIntervalRef.current = null;
-        pendingJumpStation.current = null;
-        scrollRef.current?.scrollTo({ y: Math.max(offset - 8, 0), animated: false });
-      } else if (attempts >= 40) {
-        clearInterval(id);
-        jumpIntervalRef.current = null;
-      }
-    }, 75);
-    jumpIntervalRef.current = id;
+    const at = Date.now();
+    jumpTargetRef.current = { station, at, attempts: 0 };
+    setJumpRequest({ station, at });
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (jumpIntervalRef.current) {
-        clearInterval(jumpIntervalRef.current);
+  const attemptJumpScroll = useCallback(function attemptJump() {
+    const target = jumpTargetRef.current;
+    if (!target) return;
+    const sectionIndex = listSectionsRef.current.findIndex((section) => section.station === target.station);
+    if (sectionIndex < 0) return;
+    try {
+      listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false, viewOffset: 8 });
+    } catch {
+      if (target.attempts < 40) {
+        target.attempts += 1;
+        setTimeout(attemptJump, 100);
       }
-    };
+    }
   }, []);
+
+  const handleScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      const target = jumpTargetRef.current;
+      if (!target) return;
+      // Use the live average-height estimate, but always make forward progress
+      // too; early averages can underestimate long virtualized lists.
+      const estimated = Math.max(info.averageItemLength * info.index - 8, 0);
+      const current = scrollYRef.current;
+      const minimumForwardStep = Math.max(height * 0.9, 500);
+      const nextY = Math.max(estimated, current + minimumForwardStep);
+      scrollYRef.current = nextY;
+      listRef.current?.getScrollResponder()?.scrollTo({ y: nextY, animated: false });
+      if (target.attempts < 40) {
+        target.attempts += 1;
+        setTimeout(attemptJumpScroll, 100);
+      }
+    },
+    [attemptJumpScroll, height],
+  );
+
+  useEffect(() => {
+    if (!jumpRequest) return;
+    const target = jumpTargetRef.current;
+    // Wait one commit for a newly revealed empty section to enter the list.
+    const timer = setTimeout(() => {
+      attemptJumpScroll();
+      setJumpRequest(null);
+    }, 60);
+    const cleanup = setTimeout(() => {
+      if (jumpTargetRef.current?.at === target?.at) jumpTargetRef.current = null;
+    }, 5000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(cleanup);
+    };
+  }, [jumpRequest, attemptJumpScroll]);
 
   const mapped = useMemo(() => filtered.filter((a) => a.latitude != null && a.longitude != null), [filtered]);
 
+  // Keep native marker count bounded; every marker otherwise creates multiple
+  // native/text views before the list beneath it can become interactive.
+  const visibleMapListings = useMemo(() => {
+    if (mapped.length <= 80) return mapped;
+    const centerLatitude = region?.latitude ?? 33.45;
+    const centerLongitude = region?.longitude ?? -112.07;
+    const latRadius = Math.max((region?.latitudeDelta ?? 0.5) / 2, 0.025) * 1.35;
+    const lonRadius = Math.max((region?.longitudeDelta ?? 0.5) / 2, 0.025) * 1.35;
+    const inViewport = mapped.filter(
+      (apt) =>
+        Math.abs(apt.latitude! - centerLatitude) <= latRadius &&
+        Math.abs(apt.longitude! - centerLongitude) <= lonRadius,
+    );
+    const candidates = inViewport.length > 0 ? inViewport : mapped;
+    return [...candidates]
+      .sort(
+        (a, b) =>
+          ((a.latitude! - centerLatitude) ** 2 + (a.longitude! - centerLongitude) ** 2) -
+          ((b.latitude! - centerLatitude) ** 2 + (b.longitude! - centerLongitude) ** 2),
+      )
+      .slice(0, 80);
+  }, [mapped, region]);
+
   const selected = useMemo(() => apartments.find((a) => a.id === selectedId) ?? null, [apartments, selectedId]);
 
-  function selectApartment(id: string) {
-    const apt = apartments.find((a) => a.id === id);
-    setSelectedId(id);
-    if (apt?.latitude != null && apt?.longitude != null) {
-      setRegion({ latitude: apt.latitude, longitude: apt.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 });
-    }
-  }
+  const selectApartment = useCallback(
+    (id: string) => {
+      const apt = apartments.find((a) => a.id === id);
+      setSelectedId(id);
+      if (apt?.latitude != null && apt?.longitude != null) {
+        setRegion({ latitude: apt.latitude, longitude: apt.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 });
+      }
+    },
+    [apartments],
+  );
+
+  const renderRow = useCallback(
+    ({ item }: { item: ListingRow }) => {
+      if ('empty' in item) {
+        return (
+          <View style={{ marginBottom: 12 }}>
+            <Card>
+              <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
+                {`No ${nounPlural} listed at this stop yet.`}
+              </Text>
+            </Card>
+          </View>
+        );
+      }
+
+      const apt = item;
+      const active = apt.id === selectedId;
+      return (
+        <Pressable
+          onPress={() => selectApartment(apt.id)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: active }}
+          style={{
+            marginBottom: 10,
+            padding: 12,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: active ? colors.brand : colors.border,
+            backgroundColor: active ? colors.brand + '12' : colors.panel,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontWeight: '700', color: colors.ink, fontSize: 15 * effectiveScale, flex: 1 }} allowFontScaling={false}>
+              {apt.name}
+            </Text>
+            {active ? <Pill tone="success">On map</Pill> : null}
+          </View>
+          {apt.distanceMiles != null ? (
+            apt.distanceMiles > 0.5 ? (
+              <View style={{ marginTop: 4, alignSelf: 'flex-start' }}>
+                <Pill tone="warning">{`${apt.distanceMiles.toFixed(2)} miles from rail`}</Pill>
+              </View>
+            ) : (
+              <Text style={{ color: colors.muted, fontSize: 12 * effectiveScale, marginTop: 2 }} allowFontScaling={false}>
+                {apt.distanceMiles.toFixed(2)} miles from rail
+              </Text>
+            )
+          ) : null}
+          {apt.address ? (
+            <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, marginTop: 2 }} allowFontScaling={false}>
+              {[apt.address, apt.city].filter(Boolean).join(', ')}
+            </Text>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {apt.address ? (
+              <Pill tone="neutral">Directions</Pill>
+            ) : null}
+            {apt.website ? (
+              <Pill tone="neutral">Website</Pill>
+            ) : null}
+          </View>
+        </Pressable>
+      );
+    },
+    [colors, effectiveScale, nounPlural, selectApartment, selectedId],
+  );
+
+  const toggleStation = useCallback((station: string) => {
+    setCollapsedStations((prev) => {
+      const next = new Set(prev);
+      if (next.has(station)) next.delete(station);
+      else next.add(station);
+      return next;
+    });
+  }, []);
+
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: ListingSection }) => (
+      <View style={{ marginTop: 18, marginBottom: 10 }}>
+        <SectionTitle
+          title={section.station}
+          subtitle={`${section.items.length} listing${section.items.length === 1 ? '' : 's'}`}
+          onPress={section.items.length > 0 ? () => toggleStation(section.station) : undefined}
+          right={
+            section.items.length > 0 ? (
+              <Text style={{ color: colors.muted, fontSize: 18 * effectiveScale }} allowFontScaling={false}>
+                {section.collapsed ? '▶' : '▼'}
+              </Text>
+            ) : undefined
+          }
+        />
+      </View>
+    ),
+    [colors.muted, effectiveScale, toggleStation],
+  );
+
+  const mapSection = useMemo(
+    () =>
+      region ? (
+        <View style={{ height: mapHeight, borderRadius: 16, overflow: 'hidden' }}>
+          <MapView
+            style={{ flex: 1, borderRadius: 16 }}
+            initialRegion={region}
+            region={region}
+            showsUserLocation
+            onRegionChangeComplete={setRegion}
+          >
+            {visibleMapListings.map(
+              (apt) =>
+                apt.latitude != null &&
+                apt.longitude != null && (
+                  <Marker
+                    key={apt.id}
+                    coordinate={{ latitude: apt.latitude, longitude: apt.longitude }}
+                    title={apt.name}
+                    showTitle={selectedId === apt.id || visibleMapListings.length <= 12}
+                    onPress={() => selectApartment(apt.id)}
+                  />
+                ),
+            )}
+          </MapView>
+        </View>
+      ) : null,
+    [region, mapHeight, visibleMapListings, selectedId, selectApartment],
+  );
+
+  const listHeader = (
+    <View style={{ gap: 18 }}>
+      <BrandHeader subtitle={`${kind === 'hotel' ? 'Hotels' : 'Apartments'} within 1/2 mile of the light rail`} />
+
+      {mapSection}
+
+      {loading ? <Spinner /> : null}
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {!loading && apartments.length === 0 ? <Banner tone="info">{`No ${nounPlural} listed yet.`}</Banner> : null}
+
+      <Card>
+        <SectionTitle title="Find a place" subtitle="Search by name, stop, or address" />
+        <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <FieldInput
+              placeholder="Search…"
+              value={search}
+              onChangeText={setSearch}
+              onSubmitEditing={() => setSearchTerm(search.trim())}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+          </View>
+          <AppButton variant="primary" onPress={() => setSearchTerm(search.trim())}>
+            Search
+          </AppButton>
+        </View>
+        <StopPicker entries={stopEntries} onSelect={jumpToStation} label="Jump to a stop" itemNoun="listing" />
+        {jumpedStation ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 }}>
+            <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, flex: 1 }} allowFontScaling={false}>
+              Jumped to {jumpedStation}; other stops are collapsed.
+            </Text>
+            <AppButton
+              variant="ghost"
+              onPress={() => {
+                setCollapsedStations(new Set());
+                setJumpedStation(null);
+              }}
+            >
+              Expand all
+            </AppButton>
+          </View>
+        ) : null}
+      </Card>
+    </View>
+  );
 
   return (
     <Screen>
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingTop: 4 }}
+      <SectionList
+        ref={listRef}
+        style={{ flex: 1 }}
+        sections={listSections}
+        keyExtractor={(item) => item.id}
+        renderItem={renderRow}
+        renderSectionHeader={renderSectionHeader}
+        stickySectionHeadersEnabled={false}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        updateCellsBatchingPeriod={30}
+        removeClippedSubviews={Platform.OS !== 'web'}
+        contentContainerStyle={{ paddingBottom: 32, paddingTop: 4 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
-        onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 400)}
-        scrollEventThrottle={200}
-        onContentSizeChange={() => {
-          const target = pendingJumpStation.current;
-          if (target) {
-            const offset = stationOffsets.current.get(target);
-            if (offset != null) {
-              pendingJumpStation.current = null;
-              scrollRef.current?.scrollTo({ y: Math.max(offset - 8, 0), animated: false });
-            }
-          }
+        ListHeaderComponent={listHeader}
+        onScroll={(e) => {
+          scrollYRef.current = e.nativeEvent.contentOffset.y;
+          setShowScrollTop(e.nativeEvent.contentOffset.y > 400);
         }}
-      >
-        <BrandHeader subtitle={`${kind === 'hotel' ? 'Hotels' : 'Apartments'} within 1/2 mile of the light rail`} />
-
-        {region ? (
-          <View style={{ height: mapHeight, borderRadius: 16, overflow: 'hidden' }}>
-            <MapView
-              style={{ flex: 1, borderRadius: 16 }}
-              initialRegion={region}
-              region={region}
-              showsUserLocation
-              onRegionChangeComplete={setRegion}
-            >
-              {mapped.map(
-                (apt) =>
-                  apt.latitude != null &&
-                  apt.longitude != null && (
-                    <Marker
-                      key={apt.id}
-                      coordinate={{ latitude: apt.latitude, longitude: apt.longitude }}
-                      title={apt.name}
-                      onPress={() => selectApartment(apt.id)}
-                    />
-                  ),
-              )}
-            </MapView>
-          </View>
-        ) : null}
-
-        {loading ? <Spinner /> : null}
-        {error ? <Banner tone="error">{error}</Banner> : null}
-        {!loading && apartments.length === 0 ? <Banner tone="info">{`No ${nounPlural} listed yet.`}</Banner> : null}
-
-        <Card>
-          <SectionTitle title="Find a place" subtitle="Search by name, stop, or address" />
-          <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <FieldInput
-                placeholder="Search…"
-                value={search}
-                onChangeText={(text) => {
-                  setSearch(text);
-                  setSearchTerm(text);
-                }}
-                onSubmitEditing={() => setSearchTerm(search.trim())}
-                returnKeyType="search"
-                autoCorrect={false}
-                autoCapitalize="none"
-              />
-            </View>
-            <AppButton variant="primary" onPress={() => setSearchTerm(search.trim())}>
-              Search
-            </AppButton>
-          </View>
-          <StopPicker entries={stopEntries} onSelect={jumpToStation} label="Jump to a stop" itemNoun="listing" />
-        </Card>
-
-        {Array.from(grouped.entries()).map(([station, items]) => (
-          <View
-            key={station}
-            onLayout={(event) => stationOffsets.current.set(station, event.nativeEvent.layout.y)}
-          >
-            <SectionTitle title={station} subtitle={`${items.length} listing${items.length === 1 ? '' : 's'}`} />
-            {items.length === 0 ? (
-              <Card>
-                <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
-                  {`No ${nounPlural} listed at this stop yet.`}
-                </Text>
-              </Card>
-            ) : (
-            <Card>
-              <View style={{ gap: 10 }}>
-                {items.map((apt) => {
-                  const active = apt.id === selectedId;
-                  return (
-                    <Pressable
-                      key={apt.id}
-                      onPress={() => selectApartment(apt.id)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={{
-                        padding: 12,
-                        borderRadius: 12,
-                        borderWidth: 1,
-                        borderColor: active ? colors.brand : colors.border,
-                        backgroundColor: active ? colors.brand + '12' : colors.panel,
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <Text style={{ fontWeight: '700', color: colors.ink, fontSize: 15 * effectiveScale }} allowFontScaling={false}>
-                          {apt.name}
-                        </Text>
-                        {active ? <Pill tone="success">On map</Pill> : null}
-                      </View>
-                      {apt.distanceMiles != null ? (
-                        apt.distanceMiles > 0.5 ? (
-                          <View style={{ marginTop: 4, alignSelf: 'flex-start' }}>
-                            <Pill tone="warning">{`${apt.distanceMiles.toFixed(2)} miles from rail`}</Pill>
-                          </View>
-                        ) : (
-                          <Text style={{ color: colors.muted, fontSize: 12 * effectiveScale, marginTop: 2 }} allowFontScaling={false}>
-                            {apt.distanceMiles.toFixed(2)} miles from rail
-                          </Text>
-                        )
-                      ) : null}
-                      {apt.address ? (
-                        <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, marginTop: 2 }} allowFontScaling={false}>
-                          {[apt.address, apt.city].filter(Boolean).join(', ')}
-                        </Text>
-                      ) : null}
-                      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                        {apt.address ? (
-                          <Pill tone="neutral">Directions</Pill>
-                        ) : null}
-                        {apt.website ? (
-                          <Pill tone="neutral">Website</Pill>
-                        ) : null}
-                      </View>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </Card>
-            )}
-          </View>
-        ))}
-
-      </ScrollView>
-      <ScrollToTopButton visible={showScrollTop} onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
+        onScrollToIndexFailed={handleScrollToIndexFailed}
+        scrollEventThrottle={200}
+      />
+      <ScrollToTopButton visible={showScrollTop} onPress={() => listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true })} />
 
       {/* Tappable listing detail modal — replaces the old bottom-of-list
           details card so users don't have to hunt for it. */}

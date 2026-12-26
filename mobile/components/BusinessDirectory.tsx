@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { InteractionManager, Platform, Pressable, RefreshControl, SectionList, Switch, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import * as Location from 'expo-location';
+import type { LocationObject } from 'expo-location';
 import { AppButton, Banner, BrandHeader, Card, FieldInput, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { AdBanner } from '@/components/AdBanner';
 import { BusinessModal } from '@/components/BusinessModal';
 import { SimpleListPicker } from '@/components/SimpleListPicker';
-import { clearVersionCache, listVendors } from '@/lib/api';
+import { clearVersionCache, listVendors, subscribeAppState } from '@/lib/api';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import { useFavorites } from '@/lib/favorites';
@@ -59,6 +59,18 @@ export type DirectoryConfig = {
 // The five primary cuisine families from the restructure spec. Each cuisine
 // string in the data is matched into a family; tapping a family reveals the
 // actual cuisine sub-types present in the results.
+const MAP_MARKER_LIMIT = 80;
+const PAGE_SIZE = 30;
+
+type LocationModule = typeof import('expo-location');
+
+function getLocationModule(): LocationModule {
+  // Geolocation is deferred until after the directory is interactive; loading
+  // the native location module should not be part of route evaluation.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return require('expo-location') as LocationModule;
+}
+
 const CUISINE_GROUPS: { label: string; pattern: RegExp }[] = [
   { label: 'American', pattern: /american|bbq|bar-?b-?que|burger|steak|seafood|southern|comfort|wing|diner|breakfast|brunch|sandwich|cajun|smash|deli|smok/i },
   { label: 'Mexican', pattern: /mexican|tex-?mex|taco|burrito|taquer|southwest|latin|mariscos/i },
@@ -125,13 +137,22 @@ type Props = {
   adSlot?: number;
 };
 
+type DirectoryRow = VendorListItem | { id: string; empty: true; station: string };
+type DirectorySection = {
+  station: string;
+  stationLine: string | null;
+  items: VendorListItem[];
+  collapsed: boolean;
+  data: DirectoryRow[];
+};
+
 // Shared business directory used by the Restaurants & Bars and Shopping pages.
 // Renders the map, stop picker, filters, station-grouped list, and the
 // closeable BusinessModal when a business is tapped.
 export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props) {
   const colors = useThemeColors();
   const { effectiveScale } = useDynamicType();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const mapHeight = Math.min(280, Math.max(180, width * 0.45));
   const { favorites, toggle: toggleFavorite, isFavorite } = useFavorites();
   const searchParams = useLocalSearchParams<{ type?: string; q?: string }>();
@@ -147,7 +168,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [location, setLocation] = useState<Location.LocationObject | null>(null);
+  const [location, setLocation] = useState<LocationObject | null>(null);
   const [region, setRegion] = useState<Region | null>(null);
   const [sortByFavorites, setSortByFavorites] = useState(false);
   const [, setLocationPermission] = useState(false);
@@ -155,15 +176,16 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   const [collapsedStations, setCollapsedStations] = useState<Set<string>>(new Set());
   // Per-group "show more" pagination: each station/city section renders the
   // first PAGE_SIZE rows and grows by a page on demand.
-  const PAGE_SIZE = 30;
   const [shownByGroup, setShownByGroup] = useState<Record<string, number>>({});
   // Stops the user jumped to that have no businesses — rendered as empty
   // sections so "Jump to a stop" always lands somewhere meaningful.
   const [revealedStops, setRevealedStops] = useState<Set<string>>(new Set());
-  const scrollRef = useRef<ScrollView>(null);
-  const stationOffsets = useRef<Map<string, number>>(new Map());
-  const jumpIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const pendingJumpStation = useRef<string | null>(null);
+  const [jumpedStation, setJumpedStation] = useState<string | null>(null);
+  const listRef = useRef<SectionList<DirectoryRow, DirectorySection>>(null);
+  const jumpTargetRef = useRef<{ station: string; at: number; attempts: number } | null>(null);
+  const listSectionsRef = useRef<DirectorySection[]>([]);
+  const scrollYRef = useRef(0);
+  const [jumpRequest, setJumpRequest] = useState<{ station: string; at: number } | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   const pageVendorTypes = useMemo(() => new Set(config.vendorTypes.map((t) => t.toLowerCase())), [config.vendorTypes]);
@@ -173,17 +195,22 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     [vendors, pageVendorTypes],
   );
 
+  const applyVendorData = useCallback((data: VendorListItem[]) => {
+    setVendors(data);
+    setSelectedVendor((prev) => (prev ? data.find((v) => v.id === prev.id) ?? null : null));
+    setRegion((prev) => prev ?? initialRegion(data));
+  }, []);
+
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await listVendors();
-      setVendors(data);
-      setSelectedVendor((prev) => (prev ? data.find((v) => v.id === prev.id) ?? null : null));
-      setRegion((prev) => prev ?? initialRegion(data));
+      applyVendorData(await listVendors());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load vendors');
     }
-  }, []);
+  }, [applyVendorData]);
+
+  useEffect(() => subscribeAppState((state) => applyVendorData(state.vendors)), [applyVendorData]);
 
   useFocusEffect(
     useCallback(() => {
@@ -225,27 +252,31 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   useEffect(() => {
     if (Platform.OS === 'web') return;
     let active = true;
-    void (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (!active) return;
-        setLocationPermission(status === 'granted');
-        if (status !== 'granted') return;
-        const current = await Location.getCurrentPositionAsync({});
-        if (!active) return;
-        setLocation(current);
-        setRegion({
-          latitude: current.coords.latitude,
-          longitude: current.coords.longitude,
-          latitudeDelta: 0.12,
-          longitudeDelta: 0.12,
-        });
-      } catch {
-        if (active) setLocationPermission(false);
-      }
-    })();
+    const task = InteractionManager.runAfterInteractions(() => {
+      void (async () => {
+        try {
+          const Location = getLocationModule();
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (!active) return;
+          setLocationPermission(status === 'granted');
+          if (status !== 'granted') return;
+          const current = await Location.getCurrentPositionAsync({});
+          if (!active) return;
+          setLocation(current);
+          setRegion({
+            latitude: current.coords.latitude,
+            longitude: current.coords.longitude,
+            latitudeDelta: 0.12,
+            longitudeDelta: 0.12,
+          });
+        } catch {
+          if (active) setLocationPermission(false);
+        }
+      })();
+    });
     return () => {
       active = false;
+      task.cancel();
     };
   }, []);
 
@@ -443,6 +474,30 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     );
   }, [filteredVendors, sortByFavorites, favorites, bLineFirst, revealedStops, config.groupByCity, config.cityOrder]);
 
+  const listSections = useMemo<DirectorySection[]>(
+    () =>
+      Array.from(groupedVendors.entries()).map(([station, items]) => {
+        const collapsed = collapsedStations.has(station);
+        return {
+          station,
+          stationLine: findStop(station)?.line ?? null,
+          items,
+          collapsed,
+          data:
+            items.length === 0
+              ? [{ id: `empty-${station}`, empty: true as const, station }]
+              : collapsed
+                ? []
+                : items.slice(0, shownByGroup[station] ?? PAGE_SIZE),
+        };
+      }),
+    [groupedVendors, collapsedStations, shownByGroup],
+  );
+
+  useEffect(() => {
+    listSectionsRef.current = listSections;
+  }, [listSections]);
+
   const stopEntries = useMemo(() => {
     const counts = new Map<string, number>();
     const cities = new Map<string, string | null>();
@@ -506,10 +561,19 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   }, []);
 
   const jumpToStation = useCallback((station: string) => {
-    setCollapsedStations((prev) => {
-      if (!prev.has(station)) return prev;
-      const next = new Set(prev);
-      next.delete(station);
+    // Rendering every expanded station makes a far jump expensive because the
+    // virtualized list must measure thousands of pixels before it can land.
+    // Collapse the other sections instead: the rail-stop order is unchanged,
+    // the destination stays expanded, and users can reopen any section inline.
+    setJumpedStation(station);
+    setCollapsedStations(() => {
+      const next = new Set<string>();
+      for (const stop of getStops()) {
+        if (stop.name !== station) next.add(stop.name);
+      }
+      for (const section of listSectionsRef.current) {
+        if (section.station !== station) next.add(section.station);
+      }
       return next;
     });
     // If the stop has no businesses, reveal an empty section for it so the
@@ -525,39 +589,99 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     if (stop?.latitude != null && stop?.longitude != null) {
       setRegion({ latitude: stop.latitude, longitude: stop.longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 });
     }
-    if (jumpIntervalRef.current) {
-      clearInterval(jumpIntervalRef.current);
-    }
-    pendingJumpStation.current = station;
-    // Poll until onLayout reports the section's y position after it expands.
-    let attempts = 0;
-    const id = setInterval(() => {
-      attempts++;
-      const offset = stationOffsets.current.get(station);
-      if (offset != null) {
-        clearInterval(id);
-        jumpIntervalRef.current = null;
-        pendingJumpStation.current = null;
-        scrollRef.current?.scrollTo({ y: Math.max(offset - 8, 0), animated: false });
-      } else if (attempts >= 40) {
-        clearInterval(id);
-        jumpIntervalRef.current = null;
-      }
-    }, 75);
-    jumpIntervalRef.current = id;
+    const at = Date.now();
+    jumpTargetRef.current = { station, at, attempts: 0 };
+    setJumpRequest({ station, at });
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (jumpIntervalRef.current) {
-        clearInterval(jumpIntervalRef.current);
+  const attemptJumpScroll = useCallback(function attemptJump() {
+    const target = jumpTargetRef.current;
+    if (!target) return;
+    const sectionIndex = listSectionsRef.current.findIndex((section) => section.station === target.station);
+    if (sectionIndex < 0) return;
+    try {
+      listRef.current?.scrollToLocation({ sectionIndex, itemIndex: 0, animated: false, viewOffset: 8 });
+    } catch {
+      if (target.attempts < 40) {
+        target.attempts += 1;
+        setTimeout(attemptJump, 100);
       }
-    };
+    }
   }, []);
+
+  const handleScrollToIndexFailed = useCallback(
+    (info: { index: number; averageItemLength: number }) => {
+      const target = jumpTargetRef.current;
+      if (!target) return;
+      // VirtualizedSectionList cannot jump directly to an unmeasured far-away
+      // row. Use the live average-height estimate, but always make forward
+      // progress too; early averages can underestimate long lists and otherwise
+      // repeated retries would keep scrolling to the same offset.
+      const estimated = Math.max(info.averageItemLength * info.index - 8, 0);
+      const current = scrollYRef.current;
+      const minimumForwardStep = Math.max(height * 0.9, 500);
+      const nextY = Math.max(estimated, current + minimumForwardStep);
+      scrollYRef.current = nextY;
+      listRef.current?.getScrollResponder()?.scrollTo({ y: nextY, animated: false });
+      if (target.attempts < 40) {
+        target.attempts += 1;
+        setTimeout(attemptJumpScroll, 100);
+      }
+    },
+    [attemptJumpScroll, height],
+  );
+
+  useEffect(() => {
+    if (!jumpRequest) return;
+    const target = jumpTargetRef.current;
+    // Wait one commit for a newly expanded/revealed section to enter the
+    // virtualized list, then let SectionList perform the scroll natively.
+    const timer = setTimeout(() => {
+      attemptJumpScroll();
+      setJumpRequest(null);
+    }, 60);
+    const cleanup = setTimeout(() => {
+      if (jumpTargetRef.current?.at === target?.at) jumpTargetRef.current = null;
+    }, 5000);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(cleanup);
+    };
+  }, [jumpRequest, attemptJumpScroll]);
 
   const mappedVendors = useMemo(() => {
     return sortedVendors.filter((v) => v.latitude != null && v.longitude != null);
   }, [sortedVendors]);
+
+  // Hundreds of MarkerView children (especially each pin's text label) are one
+  // of the costliest renders in the app. Keep the map responsive by rendering
+  // only a bounded set of pins relevant to the current viewport; zooming or
+  // panning recalculates the set after the camera settles.
+  const visibleMapVendors = useMemo(() => {
+    if (mappedVendors.length <= MAP_MARKER_LIMIT) return mappedVendors;
+    const centerLatitude = region?.latitude ?? 33.45;
+    const centerLongitude = region?.longitude ?? -112.07;
+    const latRadius = Math.max((region?.latitudeDelta ?? 0.5) / 2, 0.025) * 1.35;
+    const lonRadius = Math.max((region?.longitudeDelta ?? 0.5) / 2, 0.025) * 1.35;
+    const inViewport = mappedVendors.filter(
+      (vendor) =>
+        Math.abs(vendor.latitude! - centerLatitude) <= latRadius &&
+        Math.abs(vendor.longitude! - centerLongitude) <= lonRadius,
+    );
+    const candidates = inViewport.length > 0 ? inViewport : mappedVendors;
+    const favoriteSet = new Set(favorites);
+    return [...candidates]
+      .sort((a, b) => {
+        const priorityA = (a.boosted ? 0 : 2) + (favoriteSet.has(a.id) ? 0 : 1);
+        const priorityB = (b.boosted ? 0 : 2) + (favoriteSet.has(b.id) ? 0 : 1);
+        if (priorityA !== priorityB) return priorityA - priorityB;
+        return (
+          distanceKm(centerLatitude, centerLongitude, a.latitude!, a.longitude!) -
+          distanceKm(centerLatitude, centerLongitude, b.latitude!, b.longitude!)
+        );
+      })
+      .slice(0, MAP_MARKER_LIMIT);
+  }, [mappedVendors, region, favorites]);
 
   const selectVendor = useCallback(
     (id: string) => {
@@ -582,13 +706,16 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   );
 
   // Favorites are stored locally — no sign-in required.
-  function onToggleFavorite(id: string) {
-    posthog?.capture('business_favorite_updated', {
-      vendor_id: id,
-      is_favorited: !isFavorite(id),
-    });
-    void toggleFavorite(id);
-  }
+  const onToggleFavorite = useCallback(
+    (id: string) => {
+      posthog?.capture('business_favorite_updated', {
+        vendor_id: id,
+        is_favorited: !isFavorite(id),
+      });
+      void toggleFavorite(id);
+    },
+    [isFavorite, toggleFavorite],
+  );
 
   const hasActiveFilters = Boolean(
     searchTerm.trim() || cuisineFilter || cuisineGroup || categoryFilter,
@@ -603,31 +730,37 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
   }
 
 
-  const mapSection = region ? (
-    <View style={{ height: mapHeight, borderRadius: 16, overflow: 'hidden' }}>
-      <MapView
-        style={{ flex: 1, borderRadius: 16 }}
-        initialRegion={region}
-        region={region}
-        showsUserLocation
-        onRegionChangeComplete={setRegion}
-      >
-        {mappedVendors.map(
-          (vendor) =>
-            vendor.latitude != null &&
-            vendor.longitude != null && (
-              <Marker
-                key={vendor.id}
-                coordinate={{ latitude: vendor.latitude, longitude: vendor.longitude }}
-                title={vendor.name}
-                description={vendor.discount.label}
-                onPress={() => selectVendor(vendor.id)}
-              />
-            ),
-        )}
-      </MapView>
-    </View>
-  ) : null;
+  const selectedVendorId = selectedVendor?.id ?? null;
+  const mapSection = useMemo(
+    () =>
+      region ? (
+        <View style={{ height: mapHeight, borderRadius: 16, overflow: 'hidden' }}>
+          <MapView
+            style={{ flex: 1, borderRadius: 16 }}
+            initialRegion={region}
+            region={region}
+            showsUserLocation
+            onRegionChangeComplete={setRegion}
+          >
+            {visibleMapVendors.map(
+              (vendor) =>
+                vendor.latitude != null &&
+                vendor.longitude != null && (
+                  <Marker
+                    key={vendor.id}
+                    coordinate={{ latitude: vendor.latitude, longitude: vendor.longitude }}
+                    title={vendor.name}
+                    description={vendor.discount.label}
+                    showTitle={selectedVendorId === vendor.id || visibleMapVendors.length <= 12}
+                    onPress={() => selectVendor(vendor.id)}
+                  />
+                ),
+            )}
+          </MapView>
+        </View>
+      ) : null,
+    [region, mapHeight, visibleMapVendors, selectedVendorId, selectVendor],
+  );
 
   const filtersCard = (
     <GlassCard>
@@ -694,6 +827,22 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
           <StopPicker entries={stopEntries} onSelect={jumpToStation} label="Jump to a stop" itemNoun="business" />
         </View>
       )}
+      {jumpedStation && !config.groupByCity ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 }}>
+          <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale, flex: 1 }} allowFontScaling={false}>
+            Jumped to {jumpedStation}; other stops are collapsed.
+          </Text>
+          <AppButton
+            variant="ghost"
+            onPress={() => {
+              setCollapsedStations(new Set());
+              setJumpedStation(null);
+            }}
+          >
+            Expand all
+          </AppButton>
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4, marginTop: 4 }}>
         <Text style={{ color: colors.ink, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
           Sort favorites first
@@ -721,169 +870,185 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     </GlassCard>
   );
 
-  return (
-    <Screen>
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingTop: 4 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
-        onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 400)}
-        scrollEventThrottle={200}
-        onContentSizeChange={() => {
-          // Content can finish laying out after the poll ends (e.g. a
-          // just-revealed empty stop section) — retry the pending jump so
-          // "Jump to a stop" still lands on the selected stop.
-          const target = pendingJumpStation.current;
-          if (target) {
-            const offset = stationOffsets.current.get(target);
-            if (offset != null) {
-              pendingJumpStation.current = null;
-              scrollRef.current?.scrollTo({ y: Math.max(offset - 8, 0), animated: false });
-            }
-          }
-        }}
-      >
-        <BrandHeader subtitle={subtitle} />
-
-        {adSlot ? <AdBanner slot={adSlot} /> : null}
-
-        {mapSection}
-
-        {filtersCard}
-
-        {loading ? <Spinner /> : null}
-        {error ? <Banner tone="error">{error}</Banner> : null}
-        {!loading && pageVendors.length === 0 ? <Banner tone="info">No businesses listed yet.</Banner> : null}
-        {!loading && filteredVendors.length === 0 && pageVendors.length > 0 ? (
-          <Card>
-            <Banner tone="info">
-              {searchTerm.trim()
-                ? `No results for “${searchTerm.trim()}”. Try a different name, cuisine, or neighborhood.`
-                : 'No businesses match your filters.'}
-            </Banner>
-            {hasActiveFilters ? (
-              <AppButton variant="secondary" onPress={clearSearchAndFilters} style={{ marginTop: 10 }}>
-                Clear search & filters
-              </AppButton>
-            ) : null}
-          </Card>
-        ) : null}
-
-        {Array.from(groupedVendors.entries()).map(([station, items]) => {
-          const collapsed = collapsedStations.has(station);
-          const stationLine = findStop(station)?.line ?? null;
-          return (
-          <View
-            key={station}
-            onLayout={(event) => stationOffsets.current.set(station, event.nativeEvent.layout.y)}
-          >
-            <SectionTitle
-              title={station}
-              subtitle={`${stationLine ? `${stationLine} · ` : ''}${items.length} business${items.length === 1 ? '' : 'es'}`}
-              onPress={items.length > 0 ? () => toggleStation(station) : undefined}
-              right={
-                items.length > 0 ? (
-                  <Text style={{ color: colors.muted, fontSize: 18 * effectiveScale }} allowFontScaling={false}>{collapsed ? '▶' : '▼'}</Text>
-                ) : undefined
-              }
-            />
-            {items.length === 0 ? (
-              <Card>
-                <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
-                  {config.groupByCity
-                    ? `No ${title.toLowerCase()} listed in ${station} yet.`
-                    : `No ${title.toLowerCase()} listed at this stop yet.`}
-                </Text>
-              </Card>
-            ) : !collapsed ? (
+  const renderRow = useCallback(
+    ({ item }: { item: DirectoryRow }) => {
+      if ('empty' in item) {
+        return (
+          <View style={{ marginBottom: 12 }}>
             <Card>
-              <View style={{ gap: 10 }}>
-                {items.slice(0, shownByGroup[station] ?? PAGE_SIZE).map((vendor) => {
-                  const remaining = formatTimeRemaining(vendor.endsAt);
-                  const dist =
-                    location && vendor.latitude != null && vendor.longitude != null
-                      ? distanceKm(location.coords.latitude, location.coords.longitude, vendor.latitude, vendor.longitude)
-                      : null;
-                  const favorite = isFavorite(vendor.id);
-                  const vendorLine = findStop(vendor.station)?.line ?? null;
-                  return (
-                    <Pressable
-                      key={vendor.id}
-                      onPress={() => selectVendor(vendor.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${vendor.name}, ${vendor.discount.label}`}
-                      style={({ pressed }) => ({
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 10,
-                        padding: 12,
-                        borderRadius: 12,
-                        backgroundColor: pressed ? colors.brand + '12' : colors.panel,
-                        borderWidth: 1,
-                        borderColor: colors.border,
-                      })}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          style={{ color: colors.ink, fontSize: 15 * effectiveScale, fontWeight: '700' }}
-                          allowFontScaling={false}
-                        >
-                          {vendor.boosted ? <Text style={{ color: colors.accent }}>Flash: </Text> : ''}
-                          {vendor.name}
-                        </Text>
-                        {vendor.address ? (
-                          <Text
-                            style={{ color: colors.muted, fontSize: 12 * effectiveScale, marginTop: 2 }}
-                            allowFontScaling={false}
-                          >
-                            {vendor.address}
-                            {vendor.city ? `, ${vendor.city}` : ''}
-                          </Text>
-                        ) : null}
-                        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                          <Pill tone="success">{vendor.discount.label}</Pill>
-                          {vendorLine ? <Pill tone="neutral">{vendorLine}</Pill> : null}
-                          {vendor.cuisine ? <Pill tone="neutral">{vendor.cuisine}</Pill> : null}
-                          {remaining ? <Pill tone="warning">{remaining}</Pill> : null}
-                          {dist != null ? <Pill tone="neutral">{formatDistance(dist)}</Pill> : null}
-                        </View>
-                      </View>
-                      <Pressable
-                        onPress={() => onToggleFavorite(vendor.id)}
-                        accessibilityLabel={
-                          favorite ? 'Remove from favorites' : 'Add to favorites'
-                        }
-                        style={{ padding: 8 }}
-                      >
-                        <Text style={{ fontSize: 24 * effectiveScale, color: favorite ? colors.accent : colors.subtle }} allowFontScaling={false}>
-                          {favorite ? '♥' : '♡'}
-                        </Text>
-                      </Pressable>
-                    </Pressable>
-                  );
-                })}
-                {items.length > (shownByGroup[station] ?? PAGE_SIZE) ? (
-                  <AppButton
-                    variant="secondary"
-                    onPress={() =>
-                      setShownByGroup((prev) => ({
-                        ...prev,
-                        [station]: (prev[station] ?? PAGE_SIZE) + PAGE_SIZE,
-                      }))
-                    }
-                    accessibilityLabel={`Show more ${title.toLowerCase()} at ${station}`}
-                  >
-                    Show more ({items.length - (shownByGroup[station] ?? PAGE_SIZE)} remaining)
-                  </AppButton>
-                ) : null}
-              </View>
+              <Text style={{ color: colors.muted, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
+                {config.groupByCity
+                  ? `No ${title.toLowerCase()} listed in ${item.station} yet.`
+                  : `No ${title.toLowerCase()} listed at this stop yet.`}
+              </Text>
             </Card>
-          ) : null}
+          </View>
+        );
+      }
+
+      const vendor = item;
+      const remaining = formatTimeRemaining(vendor.endsAt);
+      const dist =
+        location && vendor.latitude != null && vendor.longitude != null
+          ? distanceKm(location.coords.latitude, location.coords.longitude, vendor.latitude, vendor.longitude)
+          : null;
+      const favorite = isFavorite(vendor.id);
+      const vendorLine = findStop(vendor.station)?.line ?? null;
+      return (
+        <View style={{ marginBottom: 10 }}>
+          <Pressable
+            onPress={() => selectVendor(vendor.id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${vendor.name}, ${vendor.discount.label}`}
+            style={({ pressed }) => ({
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              padding: 12,
+              borderRadius: 12,
+              backgroundColor: pressed ? colors.brand + '12' : colors.panel,
+              borderWidth: 1,
+              borderColor: colors.border,
+            })}
+          >
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{ color: colors.ink, fontSize: 15 * effectiveScale, fontWeight: '700' }}
+                allowFontScaling={false}
+              >
+                {vendor.boosted ? <Text style={{ color: colors.accent }}>Flash: </Text> : ''}
+                {vendor.name}
+              </Text>
+              {vendor.address ? (
+                <Text
+                  style={{ color: colors.muted, fontSize: 12 * effectiveScale, marginTop: 2 }}
+                  allowFontScaling={false}
+                >
+                  {vendor.address}
+                  {vendor.city ? `, ${vendor.city}` : ''}
+                </Text>
+              ) : null}
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                <Pill tone="success">{vendor.discount.label}</Pill>
+                {vendorLine ? <Pill tone="neutral">{vendorLine}</Pill> : null}
+                {vendor.cuisine ? <Pill tone="neutral">{vendor.cuisine}</Pill> : null}
+                {remaining ? <Pill tone="warning">{remaining}</Pill> : null}
+                {dist != null ? <Pill tone="neutral">{formatDistance(dist)}</Pill> : null}
+              </View>
+            </View>
+            <Pressable
+              onPress={() => onToggleFavorite(vendor.id)}
+              accessibilityLabel={favorite ? 'Remove from favorites' : 'Add to favorites'}
+              style={{ padding: 8 }}
+            >
+              <Text style={{ fontSize: 24 * effectiveScale, color: favorite ? colors.accent : colors.subtle }} allowFontScaling={false}>
+                {favorite ? '♥' : '♡'}
+              </Text>
+            </Pressable>
+          </Pressable>
         </View>
       );
-    })}
-      </ScrollView>
-      <ScrollToTopButton visible={showScrollTop} onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })} />
+    },
+    [colors, config.groupByCity, effectiveScale, isFavorite, location, onToggleFavorite, selectVendor, title],
+  );
+
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: DirectorySection }) => (
+      <View style={{ marginTop: 10, marginBottom: 8 }}>
+        <SectionTitle
+          title={section.station}
+          subtitle={`${section.stationLine ? `${section.stationLine} · ` : ''}${section.items.length} business${section.items.length === 1 ? '' : 'es'}`}
+          onPress={section.items.length > 0 ? () => toggleStation(section.station) : undefined}
+          right={
+            section.items.length > 0 ? (
+              <Text style={{ color: colors.muted, fontSize: 18 * effectiveScale }} allowFontScaling={false}>
+                {section.collapsed ? '▶' : '▼'}
+              </Text>
+            ) : undefined
+          }
+        />
+      </View>
+    ),
+    [colors.muted, effectiveScale, toggleStation],
+  );
+
+  const renderSectionFooter = useCallback(
+    ({ section }: { section: DirectorySection }) => {
+      const shownCount = section.data.filter((row) => !('empty' in row)).length;
+      if (section.collapsed || section.items.length <= shownCount) return null;
+      return (
+        <View style={{ marginBottom: 12 }}>
+          <AppButton
+            variant="secondary"
+            onPress={() =>
+              setShownByGroup((prev) => ({
+                ...prev,
+                [section.station]: (prev[section.station] ?? PAGE_SIZE) + PAGE_SIZE,
+              }))
+            }
+            accessibilityLabel={`Show more ${title.toLowerCase()} at ${section.station}`}
+          >
+            Show more ({section.items.length - shownCount} remaining)
+          </AppButton>
+        </View>
+      );
+    },
+    [title],
+  );
+
+  const listHeader = (
+    <View style={{ gap: 18, paddingBottom: 2 }}>
+      <BrandHeader subtitle={subtitle} />
+      {adSlot ? <AdBanner slot={adSlot} /> : null}
+      {mapSection}
+      {filtersCard}
+      {loading ? <Spinner /> : null}
+      {error ? <Banner tone="error">{error}</Banner> : null}
+      {!loading && pageVendors.length === 0 ? <Banner tone="info">No businesses listed yet.</Banner> : null}
+      {!loading && filteredVendors.length === 0 && pageVendors.length > 0 ? (
+        <Card>
+          <Banner tone="info">
+            {searchTerm.trim()
+              ? `No results for “${searchTerm.trim()}”. Try a different name, cuisine, or neighborhood.`
+              : 'No businesses match your filters.'}
+          </Banner>
+          {hasActiveFilters ? (
+            <AppButton variant="secondary" onPress={clearSearchAndFilters} style={{ marginTop: 10 }}>
+              Clear search & filters
+            </AppButton>
+          ) : null}
+        </Card>
+      ) : null}
+    </View>
+  );
+
+  return (
+    <Screen>
+      <SectionList
+        ref={listRef}
+        style={{ flex: 1 }}
+        sections={listSections}
+        keyExtractor={(item) => item.id}
+        renderItem={renderRow}
+        renderSectionHeader={renderSectionHeader}
+        renderSectionFooter={renderSectionFooter}
+        stickySectionHeadersEnabled={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        updateCellsBatchingPeriod={30}
+        removeClippedSubviews={Platform.OS !== 'web'}
+        contentContainerStyle={{ paddingBottom: 32, paddingTop: 4 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
+        ListHeaderComponent={listHeader}
+        onScroll={(e) => {
+          scrollYRef.current = e.nativeEvent.contentOffset.y;
+          setShowScrollTop(e.nativeEvent.contentOffset.y > 400);
+        }}
+        onScrollToIndexFailed={handleScrollToIndexFailed}
+        scrollEventThrottle={200}
+      />
+      <ScrollToTopButton visible={showScrollTop} onPress={() => listRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true })} />
       <BusinessModal vendor={selectedVendor} onClose={() => setSelectedVendor(null)} />
     </Screen>
   );
