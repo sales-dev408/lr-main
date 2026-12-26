@@ -288,10 +288,11 @@ function normalizeEvent(input: RssEvent): RssEvent {
   // structured field and hide the bookkeeping line from the card copy.
   const linkMatch = /(?:^|\n)[ \t]*Link:[ \t]*(https?:\/\/\S+)\s*$/i.exec(description ?? '');
   const extractedLink = linkMatch?.[1] ?? null;
-  const cleanedDescription = linkMatch && description
+  const structuredLink = input.link?.trim() ? input.link.trim() : null;
+  const extractedIsStructured = structuredLink != null && structuredLink !== extractedLink;
+  const cleanedDescription = linkMatch && description && !extractedIsStructured
     ? description.replace(linkMatch[0], '').replace(/\n{3,}/g, '\n\n').trimEnd()
     : description;
-  const structuredLink = input.link?.trim() ? input.link.trim() : null;
   return {
     ...input,
     description: cleanedDescription,
