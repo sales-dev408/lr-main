@@ -8,29 +8,31 @@ import { ColorSchemeProvider } from '@/lib/colorScheme';
 import { LegalAcceptanceProvider } from '@/lib/legalAcceptance';
 import { DynamicTypeProvider } from '@/lib/dynamicType';
 import { getAppState, subscribeAppState } from '@/lib/api';
+import { listenForNotifications } from '@/lib/notifications';
 import { PostHogRoot } from '@/lib/posthog';
 
 type NotificationsApi = typeof import('@/lib/notifications');
 type WidgetFeedApi = typeof import('@/lib/widgetFeed');
 
 export default function RootLayout() {
-  // Push registration, inbox hydration, and widget writes are important but
-  // not first-frame work. Loading those modules after the initial navigation
-  // transition keeps the splash-to-home path small and responsive.
+  // Mirror foreground pushes into the inbox as early as possible. Deferring
+  // this listener would drop alerts that arrive during startup.
+  useEffect(() => listenForNotifications(), []);
+
+  // Push registration and widget writes are important but not first-frame
+  // work. Loading those modules after the initial navigation transition keeps
+  // the splash-to-home path small and responsive.
   useEffect(() => {
-    let cleanupNotifications: (() => void) | undefined;
     let cancelled = false;
     const task = InteractionManager.runAfterInteractions(() => {
       if (cancelled) return;
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const notifications = require('@/lib/notifications') as NotificationsApi;
-      cleanupNotifications = notifications.listenForNotifications();
       void notifications.initPushNotifications();
     });
     return () => {
       cancelled = true;
       task.cancel();
-      cleanupNotifications?.();
     };
   }, []);
 
