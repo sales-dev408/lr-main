@@ -7,7 +7,7 @@ import { AppThemeProvider } from '@/lib/appTheme';
 import { ColorSchemeProvider } from '@/lib/colorScheme';
 import { LegalAcceptanceProvider } from '@/lib/legalAcceptance';
 import { DynamicTypeProvider } from '@/lib/dynamicType';
-import { getAppState } from '@/lib/api';
+import { getAppState, subscribeAppState } from '@/lib/api';
 import { PostHogRoot } from '@/lib/posthog';
 
 type NotificationsApi = typeof import('@/lib/notifications');
@@ -37,13 +37,21 @@ export default function RootLayout() {
   // Warm the app-state snapshot once per launch. Directory screens share the
   // same in-memory/local snapshot; freshness is reconciled in the background.
   useEffect(() => {
-    void getAppState().then((state) => {
+    let cancelled = false;
+    const syncWidget = (state: import('@/lib/types').AppState | null) => {
       InteractionManager.runAfterInteractions(() => {
+        if (cancelled) return;
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const widgetFeed = require('@/lib/widgetFeed') as WidgetFeedApi;
         widgetFeed.syncWidgetItems(state);
       });
-    });
+    };
+    void getAppState().then(syncWidget);
+    const unsubscribe = subscribeAppState(syncWidget);
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
   return (
     <PostHogRoot>

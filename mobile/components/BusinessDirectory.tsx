@@ -6,7 +6,7 @@ import { AppButton, Banner, BrandHeader, Card, FieldInput, GlassCard, Pill, Scre
 import { AdBanner } from '@/components/AdBanner';
 import { BusinessModal } from '@/components/BusinessModal';
 import { SimpleListPicker } from '@/components/SimpleListPicker';
-import { clearVersionCache, listVendors } from '@/lib/api';
+import { clearVersionCache, listVendors, subscribeAppState } from '@/lib/api';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import { useFavorites } from '@/lib/favorites';
@@ -195,17 +195,22 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
     [vendors, pageVendorTypes],
   );
 
+  const applyVendorData = useCallback((data: VendorListItem[]) => {
+    setVendors(data);
+    setSelectedVendor((prev) => (prev ? data.find((v) => v.id === prev.id) ?? null : null));
+    setRegion((prev) => prev ?? initialRegion(data));
+  }, []);
+
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await listVendors();
-      setVendors(data);
-      setSelectedVendor((prev) => (prev ? data.find((v) => v.id === prev.id) ?? null : null));
-      setRegion((prev) => prev ?? initialRegion(data));
+      applyVendorData(await listVendors());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load vendors');
     }
-  }, []);
+  }, [applyVendorData]);
+
+  useEffect(() => subscribeAppState((state) => applyVendorData(state.vendors)), [applyVendorData]);
 
   useFocusEffect(
     useCallback(() => {

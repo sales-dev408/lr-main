@@ -318,9 +318,27 @@ async function fetchMissingStops(state: AppState): Promise<void> {
   }
 }
 
+type AppStateListener = (state: AppState) => void;
+const appStateListeners = new Set<AppStateListener>();
+
+export function subscribeAppState(listener: AppStateListener): () => void {
+  appStateListeners.add(listener);
+  return () => appStateListeners.delete(listener);
+}
+
 function rememberAppState(version: string, state: AppState, source: MemoSource): AppState {
+  const previous = stateMemo?.state;
   setStops(state.stops ?? []);
   stateMemo = { version, state, source };
+  if (previous !== state) {
+    for (const listener of [...appStateListeners]) {
+      try {
+        listener(state);
+      } catch {
+        // A consumer exception must not prevent the rest of the catalog refresh.
+      }
+    }
+  }
   return state;
 }
 

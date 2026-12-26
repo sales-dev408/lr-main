@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, RefreshControl, SectionList, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
-import { clearVersionCache, listApartments } from '@/lib/api';
+import { clearVersionCache, listApartments, subscribeAppState } from '@/lib/api';
 import { openDirections, openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
@@ -69,17 +69,22 @@ export function ListingDirectory({ kind }: { kind: 'apartment' | 'hotel' }) {
 
   const nounPlural = kind === 'hotel' ? 'hotels' : 'apartments';
 
+  const applyListingData = useCallback((data: ApartmentRecord[]) => {
+    const filteredByKind = data.filter((a) => a.listingType === kind);
+    setApartments(filteredByKind);
+    setRegion((prev) => prev ?? initialRegion(filteredByKind));
+  }, [kind]);
+
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await listApartments();
-      const filteredByKind = data.filter((a) => a.listingType === kind);
-      setApartments(filteredByKind);
-      setRegion((prev) => prev ?? initialRegion(filteredByKind));
+      applyListingData(await listApartments());
     } catch (err) {
       setError(err instanceof Error ? err.message : `Unable to load ${nounPlural}`);
     }
-  }, [kind, nounPlural]);
+  }, [applyListingData, nounPlural]);
+
+  useEffect(() => subscribeAppState((state) => applyListingData(state.apartments)), [applyListingData]);
 
   useFocusEffect(
     useCallback(() => {
