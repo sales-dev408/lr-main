@@ -100,6 +100,11 @@ export default function MapView({
       style: getMapboxStyleUrl() ?? 'mapbox://styles/mapbox/streets-v12',
       center,
       zoom,
+      // Directory marker culling models the viewport as a camera-centered
+      // rectangle. Tilt makes the visible area asymmetric, and these pin maps
+      // do not need a 3D perspective.
+      pitchWithRotate: false,
+      maxPitch: 0,
     });
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');
