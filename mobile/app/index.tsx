@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Redirect } from 'expo-router';
 import { LoadingScreen } from '@/components/LoadingScreen';
 import { useAppTheme } from '@/lib/appTheme';
@@ -7,7 +6,6 @@ import { useLegalAcceptance } from '@/lib/legalAcceptance';
 export default function IndexScreen() {
   useAppTheme();
   const legal = useLegalAcceptance();
-  const [entered, setEntered] = useState(false);
 
   if (legal.loading) {
     return <LoadingScreen />;
@@ -19,11 +17,8 @@ export default function IndexScreen() {
     return <Redirect href="/legal" />;
   }
 
-  // Returning users: after everything has loaded, keep the splash up until
-  // they tap anywhere to enter the app.
-  if (!entered) {
-    return <LoadingScreen ready onContinue={() => setEntered(true)} />;
-  }
-
+  // Returning users go straight into the app. Requiring a tap on the splash
+  // added a full user round-trip to every cold start without protecting any
+  // loading work.
   return <Redirect href="/(tabs)" />;
 }

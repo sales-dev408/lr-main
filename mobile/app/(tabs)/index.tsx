@@ -7,7 +7,7 @@ import { AppButton, Card, FieldInput, Screen, SectionTitle } from '@/components/
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 
-import { listVendors } from '@/lib/api';
+import { listVendors, subscribeAppState } from '@/lib/api';
 import { useFavorites } from '@/lib/favorites';
 import { BusinessModal } from '@/components/BusinessModal';
 import type { VendorListItem } from '@/lib/types';
@@ -41,8 +41,12 @@ export default function HomeScreen() {
     void listVendors().then((data) => {
       if (active) setVendors(data);
     }).catch(() => undefined);
+    const unsubscribe = subscribeAppState((state) => {
+      if (active) setVendors(state.vendors);
+    });
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 

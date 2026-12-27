@@ -88,9 +88,27 @@ function queryTokens(term: string): string[] {
   return normalizeSearchText(term).split(' ').filter(Boolean);
 }
 
+// Directory rows are re-scored after every keystroke. Their field values are
+// immutable between data reloads, so cache the expensive Unicode/regex
+// normalization instead of repeating it thousands of times per keystroke.
+const normalizedFieldCache = new Map<string, string>();
+const variantCache = new Map<string, string[]>();
+
+function normalizeField(field: string | null | undefined): string {
+  const value = field ?? '';
+  const cached = normalizedFieldCache.get(value);
+  if (cached !== undefined) return cached;
+  const normalized = normalizeSearchText(value);
+  if (normalizedFieldCache.size > 5000) normalizedFieldCache.clear();
+  normalizedFieldCache.set(value, normalized);
+  return normalized;
+}
+
 // All forms a query token can take: itself, crude plural/singular variants
 // ("dentists" -> "dentist"), and any plain-language synonyms.
 function tokenVariants(token: string): string[] {
+  const cached = variantCache.get(token);
+  if (cached) return cached;
   const variants = new Set<string>([token]);
   if (token.endsWith('ies') && token.length > 3) variants.add(`${token.slice(0, -3)}y`);
   if (token.endsWith('es') && token.length > 3) variants.add(token.slice(0, -2));
@@ -99,11 +117,13 @@ function tokenVariants(token: string): string[] {
   for (const alias of SYNONYM_LOOKUP.get(token) ?? []) {
     variants.add(alias);
   }
-  return [...variants];
+  const result = [...variants];
+  variantCache.set(token, result);
+  return result;
 }
 
 function fieldMatches(field: string, variant: string): boolean {
-  return field.includes(` ${variant} `) || field.includes(` ${variant}`) || field.includes(variant);
+  return field.includes(variant);
 }
 
 /**
@@ -113,7 +133,7 @@ function fieldMatches(field: string, variant: string): boolean {
 export function searchScore(fields: (string | null | undefined)[], term: string): number | null {
   const tokens = queryTokens(term);
   if (!tokens.length) return 0;
-  const normalized = fields.map((f) => ` ${normalizeSearchText(f)} `);
+  const normalized = fields.map((f) => ` ${normalizeField(f)} `);
   let score = 0;
   for (const token of tokens) {
     const variants = tokenVariants(token);

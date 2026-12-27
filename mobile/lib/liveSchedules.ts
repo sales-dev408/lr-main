@@ -4,35 +4,12 @@ export type DayType = 'weekday' | 'saturday' | 'sunday';
 export type Direction = 'eastbound' | 'westbound' | 'northbound' | 'southbound';
 export type LineId = 'a' | 'b' | 'streetcar';
 
-export type LineSchedule = { stations: string[]; direction: Direction; trips: number[][] };
+export type LineSchedule = { stations: string[]; trips: number[][] };
 
-type ScheduleData = Record<
+// The generated schedule already has exactly this shape. Reuse its arrays
+// instead of copying thousands of timetable entries when the screen first
+// loads; the data is treated as immutable throughout the app.
+export const SCHEDULES = SCHEDULE_DATA as unknown as Record<
   LineId,
-  Partial<Record<DayType, Partial<Record<Direction, { stations: string[]; trips: number[][] }>>>>
+  Partial<Record<DayType, Partial<Record<Direction, LineSchedule>>>>
 >;
-
-const DATA = SCHEDULE_DATA as unknown as ScheduleData;
-
-export const SCHEDULES: Record<LineId, Partial<Record<DayType, Partial<Record<Direction, LineSchedule>>>>> = {
-  a: {},
-  b: {},
-  streetcar: {},
-};
-
-for (const line of ['a', 'b', 'streetcar'] as LineId[]) {
-  const lineData = DATA[line];
-  for (const day of ['weekday', 'saturday', 'sunday'] as DayType[]) {
-    const dayData = lineData?.[day];
-    if (!dayData) continue;
-    SCHEDULES[line][day] = {};
-    for (const direction of Object.keys(dayData) as Direction[]) {
-      const entry = dayData[direction];
-      if (!entry) continue;
-      SCHEDULES[line][day]![direction] = {
-        stations: entry.stations,
-        direction,
-        trips: entry.trips.map((trip) => [...trip]),
-      };
-    }
-  }
-}

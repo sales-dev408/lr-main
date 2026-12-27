@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, FieldInput, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { BusinessModal } from '@/components/BusinessModal';
-import { getAppState } from '@/lib/api';
+import { getAppState, subscribeAppState } from '@/lib/api';
 import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
@@ -91,6 +91,11 @@ export default function UniversalSearchScreen() {
     const id = setTimeout(() => setTerm(query.trim()), 120);
     return () => clearTimeout(id);
   }, [query]);
+
+  useEffect(() => subscribeAppState((next) => {
+    setState(next);
+    setError(null);
+  }), []);
 
   useFocusEffect(
     useCallback(() => {

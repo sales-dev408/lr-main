@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { InteractionManager } from 'react-native';
 import { adminLogin } from './api';
 import { getItem, removeItem, setItem } from './storage';
 import type { AdminAuthProfile } from './types';
@@ -46,9 +47,14 @@ export function AdminProvider({ children }: { children: ReactNode }) {
       }
       setLoading(false);
     }
-    void load();
+    // Most users are not admins, and the secure-storage read is only needed
+    // for edit controls/admin screens. Keep it off the cold-start critical path.
+    const task = InteractionManager.runAfterInteractions(() => {
+      void load();
+    });
     return () => {
       mounted = false;
+      task.cancel();
     };
   }, []);
 

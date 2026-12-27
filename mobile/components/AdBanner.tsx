@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, useWindowDimensions } from 'react-native';
-import { Card, SectionTitle, Spinner } from '@/components/Ui';
+import { Card, SectionTitle } from '@/components/Ui';
 import { listAds } from '@/lib/api';
 import { openExternal } from '@/lib/links';
 import { useThemeColors } from '@/lib/useThemeColors';
@@ -30,13 +30,11 @@ export function AdBanner({ slot, title = 'Sponsors' }: { slot?: number; title?: 
       });
   }, [slot]);
 
+  // Ads are optional progressive enhancement. Reserving a spinner card for
+  // them caused a visible layout shift on every screen even though most slots
+  // have no active sponsors.
   if (loading) {
-    return (
-      <Card>
-        <SectionTitle title={title} subtitle="Loading…" />
-        <Spinner />
-      </Card>
-    );
+    return null;
   }
 
   if (ads.length === 0) {

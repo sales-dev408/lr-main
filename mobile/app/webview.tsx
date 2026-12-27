@@ -1,17 +1,30 @@
-import { useState } from 'react';
+import { createElement, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { WebViewProps } from 'react-native-webview';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 
-// react-native-webview has no web implementation — require it only on native
-// so the web bundle never evaluates the native-only module.
-const NativeWebView: typeof import('react-native-webview').WebView | null =
-  Platform.OS === 'web'
-    ? null
-    : // eslint-disable-next-line @typescript-eslint/no-require-imports -- web bundle must not evaluate the native module
-      (require('react-native-webview') as typeof import('react-native-webview')).WebView;
+type WebViewModule = typeof import('react-native-webview');
+type NativeWebViewComponent = WebViewModule['WebView'];
+
+let nativeWebView: NativeWebViewComponent | null | undefined;
+
+function getNativeWebView(): NativeWebViewComponent | null {
+  if (Platform.OS === 'web') return null;
+  if (nativeWebView === undefined) {
+    // The in-app browser is rare; keep its native module off app startup.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    nativeWebView = (require('react-native-webview') as WebViewModule).WebView;
+  }
+  return nativeWebView;
+}
+
+function LazyNativeWebView(props: WebViewProps) {
+  const component = getNativeWebView();
+  return component ? createElement(component, props) : null;
+}
 
 function hostOf(url: string): string {
   try {
@@ -34,8 +47,7 @@ export default function WebViewScreen() {
   const title = (typeof params.title === 'string' && params.title.trim()) || hostOf(url);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
-
-  if (Platform.OS === 'web' || !NativeWebView) {
+  if (Platform.OS === 'web') {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', gap: 16, padding: 24 }}>
         <Text style={{ color: colors.ink, fontSize: 16 * effectiveScale, fontWeight: '700', textAlign: 'center' }} allowFontScaling={false}>
@@ -117,7 +129,7 @@ export default function WebViewScreen() {
       </View>
 
       {url ? (
-        <NativeWebView
+        <LazyNativeWebView
           source={{ uri: url }}
           style={{ flex: 1 }}
           // target=_blank navigations stay inside this webview so nothing

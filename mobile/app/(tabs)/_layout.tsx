@@ -10,7 +10,7 @@ export default function TabLayout() {
     <View style={{ flex: 1 }}>
       <Tabs
         initialRouteName="index"
-        screenOptions={{ headerShown: false, tabBarShowLabel: false }}
+        screenOptions={{ headerShown: false, tabBarShowLabel: false, freezeOnBlur: true }}
         tabBar={() => null}
       >
         <Tabs.Screen name="index" options={{ title: 'Home' }} />

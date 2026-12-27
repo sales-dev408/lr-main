@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Linking, Platform, RefreshControl, Text, useWindowDimensions, View } from 'react-native';
 import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppButton, Banner, BrandHeader, FieldInput, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
 import { SimpleListPicker } from '@/components/SimpleListPicker';
-import { getEvents } from '@/lib/api';
+import { getEvents, subscribeAppState } from '@/lib/api';
 import { openExternal } from '@/lib/links';
 import { searchScore } from '@/lib/search';
 // Automatic event notifications disabled - only admin can manually trigger push notifications
@@ -85,6 +85,15 @@ function filterByViewMode(events: RssEvent[], mode: ViewMode): RssEvent[] {
   });
 }
 
+function eventLinkLabel(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return host ? `🌐 Event details · ${host}` : '🌐 Event details';
+  } catch {
+    return '🌐 Event details';
+  }
+}
+
 function formatPhoneForDisplay(phone: string): string {
   const digits = phone.replace(/\D/g, '');
   if (digits.length === 10) {
@@ -123,20 +132,24 @@ export default function EventsScreen() {
   const columns = Math.max(1, Math.floor(availableWidth / MIN_CARD_WIDTH));
   const cardWidth = (availableWidth - gap * (columns - 1)) / columns;
 
+  const applyEvents = useCallback((data: RssEvent[]) => {
+    // Auto-remove events whose date/time has already passed, then sort
+    // soonest-first so the closest upcoming events show at the top.
+    setItems(data.filter((e) => !isPastEvent(e)).sort(compareByTime));
+  }, []);
+
   const load = useCallback(async () => {
     setError(null);
     try {
-      const data = await getEvents();
-      // Auto-remove events whose date/time has already passed, then sort
-      // soonest-first so the closest upcoming events show at the top.
-      const upcoming = data.filter((e) => !isPastEvent(e)).sort(compareByTime);
-      setItems(upcoming);
+      applyEvents(await getEvents());
       // Automatic event notifications disabled - only admin can manually trigger push notifications
       // void scheduleEventNotifications(upcoming, auth.profile?.city ?? '', auth.profile?.pushPreferences);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load events');
     }
-  }, []);
+  }, [applyEvents]);
+
+  useEffect(() => subscribeAppState((state) => applyEvents(state.events)), [applyEvents]);
 
   useFocusEffect(
     useCallback(() => {
@@ -376,12 +389,12 @@ export default function EventsScreen() {
                 <Text
                   onPress={() => openLink(item.link)}
                   accessibilityRole="link"
-                  accessibilityLabel={`Open event link: ${item.link}`}
-                  accessibilityHint="Opens the event website"
+                  accessibilityLabel={`Open event details for ${item.title}`}
+                  accessibilityHint={`Opens ${item.link}`}
                   style={{ color: colors.brand, fontWeight: '600', fontSize: 14 * effectiveScale, textDecorationLine: 'underline' }}
                   allowFontScaling={false}
                 >
-                  🌐 {item.link}
+                  {eventLinkLabel(item.link)}
                 </Text>
               ) : null}
             </View>
@@ -412,6 +425,11 @@ export default function EventsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: listPadding, paddingBottom: 32, paddingTop: 4 }}
         columnWrapperStyle={columns > 1 ? { gap } : undefined}
+        initialNumToRender={8}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        updateCellsBatchingPeriod={30}
+        removeClippedSubviews={Platform.OS !== 'web'}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
         ListHeaderComponent={header}
         onScroll={(e) => setShowScrollTop(e.nativeEvent.contentOffset.y > 400)}

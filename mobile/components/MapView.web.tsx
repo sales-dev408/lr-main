@@ -36,9 +36,12 @@ function deltaToZoom(delta: number): number {
 
 function regionFromMap(map: mapboxgl.Map): Region {
   const center = map.getCenter();
-  const zoom = map.getZoom();
-  const longitudeDelta = 360 / 2 ** zoom;
-  const latitudeDelta = longitudeDelta;
+  const bounds = map.getBounds();
+  // Web maps are often much wider than they are tall. Deriving both deltas
+  // from zoom alone treats the viewport as square and makes marker filtering
+  // discard pins that are visibly inside the left/right edges.
+  const longitudeDelta = Math.abs(bounds.getEast() - bounds.getWest());
+  const latitudeDelta = Math.abs(bounds.getNorth() - bounds.getSouth());
   return {
     latitude: center.lat,
     longitude: center.lng,
@@ -97,6 +100,11 @@ export default function MapView({
       style: getMapboxStyleUrl() ?? 'mapbox://styles/mapbox/streets-v12',
       center,
       zoom,
+      // Directory marker culling models the viewport as a camera-centered
+      // rectangle. Tilt makes the visible area asymmetric, and these pin maps
+      // do not need a 3D perspective.
+      pitchWithRotate: false,
+      maxPitch: 0,
     });
 
     map.addControl(new mapboxgl.NavigationControl(), 'top-right');

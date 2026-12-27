@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { AppButton, Banner, BrandHeader, Card, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { SimpleListPicker, type SimpleListPickerEntry } from '@/components/SimpleListPicker';
@@ -120,41 +120,43 @@ function TeamScheduleView({ team, now }: { team: TeamSchedule; now: Date }) {
   const events = useMemo(() => upcomingEvents(team.events, range, now), [team, range, now]);
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 14, paddingBottom: 32 }}>
-      <View>
-        <Text style={{ color: colors.ink, fontSize: 18 * effectiveScale, fontWeight: '800' }} allowFontScaling={false}>
-          {team.name}
-        </Text>
-        <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale }} allowFontScaling={false}>
-          Times are Arizona time. Past dates drop off automatically.
-        </Text>
-      </View>
+    <FlatList
+      style={{ flex: 1 }}
+      data={events}
+      renderItem={({ item }) => <TeamEventCard event={item} url={team.url} />}
+      keyExtractor={(item, index) => `${item.date}-${index}`}
+      contentContainerStyle={{ gap: 12, paddingBottom: 32 }}
+      initialNumToRender={10}
+      maxToRenderPerBatch={10}
+      windowSize={7}
+      updateCellsBatchingPeriod={30}
+      ListHeaderComponent={
+        <View style={{ gap: 14 }}>
+          <View>
+            <Text style={{ color: colors.ink, fontSize: 18 * effectiveScale, fontWeight: '800' }} allowFontScaling={false}>
+              {team.name}
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 13 * effectiveScale }} allowFontScaling={false}>
+              Times are Arizona time. Past dates drop off automatically.
+            </Text>
+          </View>
 
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {RANGE_FILTERS.map((filter) => (
-          <Chip
-            key={filter.id}
-            label={filter.label}
-            active={range === filter.id}
-            onPress={() => setRange(filter.id)}
-          />
-        ))}
-      </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {RANGE_FILTERS.map((filter) => (
+              <Chip
+                key={filter.id}
+                label={filter.label}
+                active={range === filter.id}
+                onPress={() => setRange(filter.id)}
+              />
+            ))}
+          </View>
 
-      {team.note ? <Banner tone="info">{team.note}</Banner> : null}
-
-      {events.length === 0 ? (
-        <Banner tone="info">No {team.name} events {EMPTY_MESSAGES[range]}.</Banner>
-      ) : (
-        <FlatList
-          data={events}
-          renderItem={({ item }) => <TeamEventCard event={item} url={team.url} />}
-          keyExtractor={(item, index) => `${item.date}-${index}`}
-          contentContainerStyle={{ gap: 12 }}
-          scrollEnabled={false}
-        />
-      )}
-    </ScrollView>
+          {team.note ? <Banner tone="info">{team.note}</Banner> : null}
+        </View>
+      }
+      ListEmptyComponent={<Banner tone="info">No {team.name} events {EMPTY_MESSAGES[range]}.</Banner>}
+    />
   );
 }
 
@@ -350,6 +352,93 @@ export default function SportsScreen() {
     );
   }
 
+  const scoresHeader = (
+    <View style={{ gap: 18, paddingBottom: 6 }}>
+      <GlassCard>
+        <SectionTitle title="Filter" subtitle="Select sport, division, and conference" />
+        <View style={{ gap: 10 }}>
+          <SimpleListPicker
+            entries={[...sportOptions] as SimpleListPickerEntry[]}
+            selected={sportFilter}
+            onSelect={(value) => {
+              setSportFilter(value);
+              // FBS/FCS only exist for football; reset to a valid division
+              // and clear the conference filter when switching sports.
+              if (value !== 'football') {
+                if (divisionFilter === 'fbs' || divisionFilter === 'fcs') setDivisionFilter('d1');
+                setConferenceFilter('');
+              } else if (divisionFilter === 'd1') {
+                setDivisionFilter('fbs');
+              }
+            }}
+            label="Sport"
+            itemNoun="sport"
+            allLabel="All sports"
+          />
+          <SimpleListPicker
+            entries={[...divisionOptions] as SimpleListPickerEntry[]}
+            selected={divisionFilter}
+            onSelect={setDivisionFilter}
+            label="Division"
+            itemNoun="division"
+            allLabel="All divisions"
+          />
+          {conferenceOptions.length > 0 ? (
+            <SimpleListPicker
+              entries={[...conferenceOptions] as SimpleListPickerEntry[]}
+              selected={conferenceFilter}
+              onSelect={setConferenceFilter}
+              label="Conference"
+              itemNoun="conference"
+              allLabel="All conferences"
+            />
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <AppButton
+              variant={viewMode === 'scoreboard' ? 'primary' : 'secondary'}
+              onPress={() => setViewMode('scoreboard')}
+              style={{ flex: 1 }}
+            >
+              Scoreboard
+            </AppButton>
+            <AppButton
+              variant={viewMode === 'standings' ? 'primary' : 'secondary'}
+              onPress={() => setViewMode('standings')}
+              style={{ flex: 1 }}
+            >
+              Standings
+            </AppButton>
+          </View>
+          {favorites.length > 0 ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
+              <Text style={{ color: colors.ink, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
+                Show favorites only
+              </Text>
+              <Pill tone="success">{favorites.length} favorite{favorites.length !== 1 ? 's' : ''}</Pill>
+            </View>
+          ) : null}
+        </View>
+      </GlassCard>
+
+      {loading ? <Spinner /> : null}
+      {error ? (
+        <Banner tone="error">{error}</Banner>
+      ) : null}
+
+      {!loading && !error && viewMode === 'scoreboard' && filteredGames.length === 0 ? (
+        <Banner tone="info">
+          {favorites.length > 0 ? 'No games for your favorite teams.' : 'No games available for selected filters.'}
+        </Banner>
+      ) : null}
+
+      {!loading && !error && viewMode === 'standings' && filteredStandings.length === 0 ? (
+        <Banner tone="info">
+          {favorites.length > 0 ? 'No standings for your favorite teams.' : 'No standings available for selected filters.'}
+        </Banner>
+      ) : null}
+    </View>
+  );
+
   return (
     <Screen>
       <BrandHeader subtitle="Arizona Sports" />
@@ -370,114 +459,35 @@ export default function SportsScreen() {
       />
 
       {activeTab === 'scores' ? (
-        <ScrollView
-          style={{ flex: 1 }}
-          contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingTop: 4 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
-        >
-          <GlassCard>
-            <SectionTitle title="Filter" subtitle="Select sport, division, and conference" />
-            <View style={{ gap: 10 }}>
-              <SimpleListPicker
-                entries={[...sportOptions] as SimpleListPickerEntry[]}
-                selected={sportFilter}
-                onSelect={(value) => {
-                  setSportFilter(value);
-                  // FBS/FCS only exist for football; reset to a valid division
-                  // and clear the conference filter when switching sports.
-                  if (value !== 'football') {
-                    if (divisionFilter === 'fbs' || divisionFilter === 'fcs') setDivisionFilter('d1');
-                    setConferenceFilter('');
-                  } else if (divisionFilter === 'd1') {
-                    setDivisionFilter('fbs');
-                  }
-                }}
-                label="Sport"
-                itemNoun="sport"
-                allLabel="All sports"
-              />
-              <SimpleListPicker
-                entries={[...divisionOptions] as SimpleListPickerEntry[]}
-                selected={divisionFilter}
-                onSelect={setDivisionFilter}
-                label="Division"
-                itemNoun="division"
-                allLabel="All divisions"
-              />
-              {conferenceOptions.length > 0 ? (
-                <SimpleListPicker
-                  entries={[...conferenceOptions] as SimpleListPickerEntry[]}
-                  selected={conferenceFilter}
-                  onSelect={setConferenceFilter}
-                  label="Conference"
-                  itemNoun="conference"
-                  allLabel="All conferences"
-                />
-              ) : null}
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                <AppButton
-                  variant={viewMode === 'scoreboard' ? 'primary' : 'secondary'}
-                  onPress={() => setViewMode('scoreboard')}
-                  style={{ flex: 1 }}
-                >
-                  Scoreboard
-                </AppButton>
-                <AppButton
-                  variant={viewMode === 'standings' ? 'primary' : 'secondary'}
-                  onPress={() => setViewMode('standings')}
-                  style={{ flex: 1 }}
-                >
-                  Standings
-                </AppButton>
-              </View>
-              {favorites.length > 0 ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 }}>
-                  <Text style={{ color: colors.ink, fontSize: 14 * effectiveScale }} allowFontScaling={false}>
-                    Show favorites only
-                  </Text>
-                  <Pill tone="success">{favorites.length} favorite{favorites.length !== 1 ? 's' : ''}</Pill>
-                </View>
-              ) : null}
-            </View>
-          </GlassCard>
-
-          {loading ? <Spinner /> : null}
-          {error ? (
-            <Banner tone="error">{error}</Banner>
-          ) : null}
-
-          {!loading && !error && viewMode === 'scoreboard' && filteredGames.length === 0 ? (
-            <Banner tone="info">
-              {favorites.length > 0 ? 'No games for your favorite teams.' : 'No games available for selected filters.'}
-            </Banner>
-          ) : null}
-
-          {!loading && !error && viewMode === 'standings' && filteredStandings.length === 0 ? (
-            <Banner tone="info">
-              {favorites.length > 0 ? 'No standings for your favorite teams.' : 'No standings available for selected filters.'}
-            </Banner>
-          ) : null}
-
-          {!loading && viewMode === 'scoreboard' ? (
-            <FlatList
-              data={filteredGames}
-              renderItem={renderGameItem}
-              keyExtractor={(item) => String(item.id)}
-              contentContainerStyle={{ gap: 12 }}
-              scrollEnabled={false}
-            />
-          ) : null}
-
-          {!loading && viewMode === 'standings' ? (
-            <FlatList
-              data={filteredStandings}
-              renderItem={renderStandingItem}
-              keyExtractor={(item, index) => `${item.team}-${index}`}
-              contentContainerStyle={{ gap: 12 }}
-              scrollEnabled={false}
-            />
-          ) : null}
-        </ScrollView>
+        viewMode === 'scoreboard' ? (
+          <FlatList
+            style={{ flex: 1 }}
+            data={loading ? [] : filteredGames}
+            renderItem={renderGameItem}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={{ gap: 12, paddingBottom: 32, paddingTop: 4 }}
+            ListHeaderComponent={scoresHeader}
+            initialNumToRender={8}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            updateCellsBatchingPeriod={30}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
+          />
+        ) : (
+          <FlatList
+            style={{ flex: 1 }}
+            data={loading ? [] : filteredStandings}
+            renderItem={renderStandingItem}
+            keyExtractor={(item, index) => `${item.team}-${index}`}
+            contentContainerStyle={{ gap: 12, paddingBottom: 32, paddingTop: 4 }}
+            ListHeaderComponent={scoresHeader}
+            initialNumToRender={10}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            updateCellsBatchingPeriod={30}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} />}
+          />
+        )
       ) : (
         <TeamScheduleView
           team={TEAM_SCHEDULES.find((team) => team.id === activeTab)!}

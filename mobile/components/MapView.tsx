@@ -1,16 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
-import Mapbox, {
-  Camera,
-  LocationPuck,
-  MapView as RNMapboxMapView,
-  MarkerView,
-} from '@rnmapbox/maps';
+import { InteractionManager, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { getMapboxAccessToken, getMapboxStyleUrl } from '@/lib/config';
 
-const token = getMapboxAccessToken();
-if (token) {
-  void Mapbox.setAccessToken(token);
+type MapboxModule = typeof import('@rnmapbox/maps');
+
+let mapboxModule: MapboxModule | null = null;
+
+function getMapbox(): MapboxModule {
+  if (!mapboxModule) {
+    // Keep native map binding evaluation off the directory's first render path.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    mapboxModule = require('@rnmapbox/maps') as MapboxModule;
+    const token = getMapboxAccessToken();
+    if (token) {
+      void mapboxModule.default.setAccessToken(token);
+    }
+  }
+  return mapboxModule;
 }
 
 export interface Region {
@@ -25,6 +31,8 @@ export interface MarkerProps {
   title?: string;
   description?: string;
   onPress?: () => void;
+  /** Labels are expensive native views when hundreds of pins are visible. */
+  showTitle?: boolean;
 }
 
 interface MapViewProps {
@@ -56,11 +64,12 @@ function regionsEqual(a: Region | null, b: Region | null): boolean {
   );
 }
 
-export function Marker({ coordinate, title, onPress }: MarkerProps) {
+export function Marker({ coordinate, title, onPress, showTitle = true }: MarkerProps) {
   const position: Position = [coordinate.longitude, coordinate.latitude];
+  const { MarkerView } = getMapbox();
   return (
     <MarkerView coordinate={position} anchor={{ x: 0.5, y: 1 }} allowOverlap>
-      <Pressable onPress={onPress} style={{ alignItems: 'center' }}>
+      <Pressable onPress={onPress} accessibilityLabel={title} style={{ alignItems: 'center' }}>
         <View
           style={{
             width: 18,
@@ -71,7 +80,7 @@ export function Marker({ coordinate, title, onPress }: MarkerProps) {
             borderColor: '#ffffff',
           }}
         />
-        {title ? (
+        {title && showTitle ? (
           <Text
             style={{
               fontSize: 10,
@@ -101,6 +110,18 @@ export default function MapView({
   onRegionChangeComplete,
   children,
 }: MapViewProps) {
+  // Native map construction and marker measurement are expensive. Let the
+  // surrounding directory/list become interactive first, then swap the fixed
+  // placeholder for the live map after the initial navigation interaction.
+  const [mapReady, setMapReady] = useState(false);
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => {
+      getMapbox();
+      setMapReady(true);
+    });
+    return () => task.cancel();
+  }, []);
+
   const initialCenter = initialRegion
     ? ([initialRegion.longitude, initialRegion.latitude] as Position)
     : DEFAULT_CENTER;
@@ -124,6 +145,12 @@ export default function MapView({
       });
     }
   }, [region]);
+
+  if (!mapReady) {
+    return <View style={[style, { backgroundColor: '#e2e8f0' }]} />;
+  }
+
+  const { Camera, LocationPuck, MapView: RNMapboxMapView } = getMapbox();
 
   return (
     <RNMapboxMapView
