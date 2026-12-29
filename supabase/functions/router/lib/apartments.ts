@@ -95,10 +95,12 @@ export async function createApartment(input: z.infer<typeof apartmentSchema>): P
   let distanceMiles: number | null = null;
   if (input.latitude != null && input.longitude != null) {
     const nearest = await nearestRailStop(input.latitude, input.longitude);
-    const proximity = railProximity(nearest.station, nearest.distanceMiles);
-    station = proximity.station ?? station;
-    nearRail = proximity.nearRail;
-    distanceMiles = proximity.distanceMiles;
+    if (nearest.station && nearest.distanceMiles !== null) {
+      const proximity = railProximity(nearest.station, nearest.distanceMiles);
+      station = proximity.station ?? station;
+      nearRail = proximity.nearRail;
+      distanceMiles = proximity.distanceMiles;
+    }
   }
   const rows = await dbQuery<ApartmentRecord>(
     `INSERT INTO apartments_hotels (name, listing_type, section, station, address, city, state, zip, phone, website, latitude, longitude, near_rail, distance_miles)
@@ -122,10 +124,15 @@ export async function updateApartment(
   let distanceMiles = existing.distance_miles;
   if (latitude != null && longitude != null) {
     const nearest = await nearestRailStop(latitude, longitude);
-    const proximity = railProximity(nearest.station, nearest.distanceMiles);
-    station = proximity.station ?? station;
-    nearRail = proximity.nearRail;
-    distanceMiles = proximity.distanceMiles;
+    // If the stops table has not been geocoded yet, proximity is unknown rather
+    // than false. Keep the existing station/proximity instead of hiding a
+    // near-rail listing after an unrelated edit.
+    if (nearest.station && nearest.distanceMiles !== null) {
+      const proximity = railProximity(nearest.station, nearest.distanceMiles);
+      station = proximity.station ?? station;
+      nearRail = proximity.nearRail;
+      distanceMiles = proximity.distanceMiles;
+    }
   }
   const rows = await dbQuery<ApartmentRecord>(
     `UPDATE apartments_hotels
