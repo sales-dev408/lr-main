@@ -3,10 +3,10 @@ import { z } from 'zod';
 import bcrypt from 'bcrypt';
 import { dbQuery, withDbClient, type PoolClient } from '../db/pool.js';
 import { getAdminAnalytics, getVendorAnalytics } from '../services/analytics.js';
-import { buildLookupDiscountView, generateDiscountCode, humanDiscountLabel } from '../services/discounts.js';
+import { generateDiscountCode, humanDiscountLabel } from '../services/discounts.js';
 import { generateTempPassword } from '../utils/ids.js';
 import { writeTransactionAudit } from '../services/audit.js';
-import { sendVendorWelcomeEmail, sendDealOfTheDayBlast } from '../services/resend.js';
+import { sendVendorWelcomeEmail } from '../services/resend.js';
 import { getAllPushTokens, getPushTokensByCity, sendPushNotifications } from '../services/push.js';
 import { qrCodeUrl } from '../services/quickchart.js';
 import { config } from '../config.js';
@@ -41,22 +41,6 @@ async function geocodeAddress(address: string): Promise<{ latitude: number; long
   }
 }
 
-const cardSchema = z.object({
-  name: z.string().min(1),
-  theme: z.enum(['sports', 'entertainment', 'shops_restaurants']),
-  description: z.string().optional(),
-  imageUrl: z.string().optional(),
-  logoUrl: z.string().optional(),
-  iconUrl: z.string().optional(),
-  primaryColor: z.string().optional(),
-  secondaryColor: z.string().optional(),
-  qrSize: z.number().int().min(80).max(600).optional(),
-  layout: z.enum(['qr_top', 'qr_bottom', 'qr_left', 'qr_right']).optional(),
-  expirationDate: z.string().datetime().optional(),
-  maxUses: z.number().int().positive().optional(),
-  status: z.enum(['draft', 'active', 'archived']).optional(),
-});
-
 const vendorSchema = z.object({
   name: z.string().min(1),
   ownerName: z.string().optional().nullable(),
@@ -86,34 +70,32 @@ const vendorSchema = z.object({
   logoDataUrl: z.string().optional().nullable(),
 });
 
-const discountSchema = z.object({
+const discountShape = {
+  cardId: z.string().uuid().optional(),
+  vendorId: z.string().uuid().optional(),
+  type: z.enum(['fixed', 'percent', 'bogo']).optional(),
+  value: z.number().optional(),
+  minPurchase: z.number().optional(),
+  maxUsesTotal: z.number().int().positive().optional().nullable(),
+  maxUsesPerCustomer: z.number().int().positive().optional().nullable(),
+  cityOverrides: z.record(z.string(), z.object({ type: z.enum(['fixed', 'percent', 'bogo']).optional(), value: z.number().optional() })).optional(),
+  active: z.boolean().optional(),
+};
+
+const discountSchema = z.object(discountShape).extend({
   cardId: z.string().uuid(),
   vendorId: z.string().uuid(),
   type: z.enum(['fixed', 'percent', 'bogo']),
   value: z.number(),
   minPurchase: z.number().default(0),
-  maxUsesTotal: z.number().int().positive().optional().nullable(),
-  maxUsesPerCustomer: z.number().int().positive().optional().nullable(),
   cityOverrides: z.record(z.string(), z.object({ type: z.enum(['fixed', 'percent', 'bogo']).optional(), value: z.number().optional() })).default({}),
   active: z.boolean().default(true),
 });
 
-const userUpdateSchema = z.object({
-  fullName: z.string().trim().min(1).optional(),
-  email: z.string().email().optional().nullable(),
-  phone: z.string().optional().nullable(),
-  city: z.string().optional().nullable(),
-  status: z.enum(['active', 'suspended', 'deleted']).optional(),
-  pushPreferences: z
-    .object({
-      newVendor: z.boolean().optional(),
-      expiringDeal: z.boolean().optional(),
-      localEvent: z.boolean().optional(),
-    })
-    .optional(),
-  promoEmailOptIn: z.boolean().optional(),
-  promoSmsOptIn: z.boolean().optional(),
-});
+// PATCH must not inherit create-time defaults: zod reapplies defaults for
+// omitted keys, which would reactivate discounts and erase city overrides on
+// unrelated partial updates.
+const discountUpdateSchema = z.object(discountShape);
 
 export async function registerAdminRoutes(fastify: FastifyInstance): Promise<void> {
 
@@ -594,7 +576,7 @@ export async function registerAdminRoutes(fastify: FastifyInstance): Promise<voi
 
   fastify.patch('/api/admin/discounts/:id', { preHandler: fastify.requireRole(['admin']) }, async (request, reply) => {
     const id = (request.params as { id: string }).id;
-    const body = discountSchema.partial().parse(request.body);
+    const body = discountUpdateSchema.parse(request.body);
     // Only keys actually present in the body are written, so an explicit
     // `null` clears a column (e.g. removing a usage limit) while an omitted
     // key leaves it untouched.

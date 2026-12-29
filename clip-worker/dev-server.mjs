@@ -88,7 +88,8 @@ createServer(async (req, res) => {
     res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
     res.end(Buffer.from(await response.arrayBuffer()));
   } catch (err) {
+    console.error('[lrclip preview] request failed', err);
     res.writeHead(500, { 'Content-Type': 'text/plain' });
-    res.end(String(err?.stack ?? err));
+    res.end('Internal preview server error');
   }
 }).listen(port, () => console.log(`lrclip preview → http://localhost:${port}`));

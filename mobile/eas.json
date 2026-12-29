@@ -7,6 +7,9 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://okbolfpndeakmchpznmt.supabase.co/functions/v1/router"
       },
@@ -14,6 +17,9 @@
     },
     "preview": {
       "distribution": "internal",
+      "ios": {
+        "image": "macos-tahoe-26.6-xcode-27.2"
+      },
       "android": {
         "buildType": "apk"
       },
@@ -28,7 +34,8 @@
       "autoIncrement": true,
       "distribution": "store",
       "ios": {
-        "credentialsSource": "remote"
+        "credentialsSource": "remote",
+        "image": "macos-tahoe-26.6-xcode-27.2"
       },
       "env": {
         "EXPO_PUBLIC_API_BASE_URL": "https://okbolfpndeakmchpznmt.supabase.co/functions/v1/router",
@@ -46,7 +53,8 @@
     "development-ios-simulator": {
       "developmentClient": true,
       "ios": {
-        "simulator": true
+        "simulator": true,
+        "image": "macos-tahoe-26.6-xcode-27.2"
       },
       "channel": "development-ios-simulator"
     }

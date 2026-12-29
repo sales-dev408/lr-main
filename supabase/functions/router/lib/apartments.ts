@@ -1,5 +1,5 @@
 import { dbQuery, restQuery } from './db.ts';
-import { z } from 'npm:zod';
+import { z } from 'npm:zod@4.6.7';
 
 export interface ApartmentRecord {
   id: string;
@@ -38,8 +38,6 @@ export const apartmentSchema = z.object({
 
 const COLUMNS = 'id, name, listing_type, section, station, address, city, state, zip, phone, website, latitude, longitude, near_rail, distance_miles, created_at, updated_at';
 
-const MILES_PER_METER = 0.000621371;
-
 function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -53,10 +51,10 @@ function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number):
 
 async function nearestRailStop(latitude: number, longitude: number): Promise<{ station: string | null; distanceMiles: number | null }> {
   const rows = await dbQuery<{ station: string; lat: number; lng: number }>(
-    `SELECT station, AVG(latitude) AS lat, AVG(longitude) AS lng
-     FROM vendors
-     WHERE station IS NOT NULL AND latitude IS NOT NULL AND longitude IS NOT NULL
-     GROUP BY station`,
+    `SELECT name AS station, AVG(latitude) AS lat, AVG(longitude) AS lng
+     FROM stops
+     WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+     GROUP BY name`,
   );
   let nearest: { station: string | null; distanceMiles: number | null } = { station: null, distanceMiles: null };
   let best = Infinity;
@@ -75,7 +73,7 @@ function railProximity(station: string | null, distanceMiles: number | null): { 
   return { nearRail: distanceMiles <= 0.5, station, distanceMiles };
 }
 
-export async function listApartments(opts: { nearRail?: boolean } = {}): Promise<ApartmentRecord[]> {
+export function listApartments(opts: { nearRail?: boolean } = {}): Promise<ApartmentRecord[]> {
   // Read via PostgREST: the direct pg connection dies mid-transfer on
   // multi-KB result sets from edge isolates (CONNECTION_CLOSED / 546).
   const params: Array<[string, string]> = [
@@ -97,10 +95,12 @@ export async function createApartment(input: z.infer<typeof apartmentSchema>): P
   let distanceMiles: number | null = null;
   if (input.latitude != null && input.longitude != null) {
     const nearest = await nearestRailStop(input.latitude, input.longitude);
-    const proximity = railProximity(nearest.station, nearest.distanceMiles);
-    station = proximity.station ?? station;
-    nearRail = proximity.nearRail;
-    distanceMiles = proximity.distanceMiles;
+    if (nearest.station && nearest.distanceMiles !== null) {
+      const proximity = railProximity(nearest.station, nearest.distanceMiles);
+      station = proximity.station ?? station;
+      nearRail = proximity.nearRail;
+      distanceMiles = proximity.distanceMiles;
+    }
   }
   const rows = await dbQuery<ApartmentRecord>(
     `INSERT INTO apartments_hotels (name, listing_type, section, station, address, city, state, zip, phone, website, latitude, longitude, near_rail, distance_miles)
@@ -122,12 +122,24 @@ export async function updateApartment(
   let station = input.station ?? existing.station;
   let nearRail = existing.near_rail;
   let distanceMiles = existing.distance_miles;
+  const coordinatesChanged =
+    (input.latitude != null && input.latitude !== existing.latitude) ||
+    (input.longitude != null && input.longitude !== existing.longitude);
   if (latitude != null && longitude != null) {
     const nearest = await nearestRailStop(latitude, longitude);
-    const proximity = railProximity(nearest.station, nearest.distanceMiles);
-    station = proximity.station ?? station;
-    nearRail = proximity.nearRail;
-    distanceMiles = proximity.distanceMiles;
+    // If the stops table has not been geocoded yet, proximity is unknown rather
+    // than false. Preserve it for unrelated edits, but do not carry stale rail
+    // eligibility across a relocation.
+    if (nearest.station && nearest.distanceMiles !== null) {
+      const proximity = railProximity(nearest.station, nearest.distanceMiles);
+      station = proximity.station ?? station;
+      nearRail = proximity.nearRail;
+      distanceMiles = proximity.distanceMiles;
+    } else if (coordinatesChanged) {
+      station = input.station ?? null;
+      nearRail = false;
+      distanceMiles = null;
+    }
   }
   const rows = await dbQuery<ApartmentRecord>(
     `UPDATE apartments_hotels

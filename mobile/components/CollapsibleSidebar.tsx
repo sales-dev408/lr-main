@@ -44,7 +44,6 @@ const PRIMARY_ITEMS: NavItem[] = [
 
 const SECONDARY_ITEMS: NavItem[] = [
   { key: 'discover', label: 'Discover Articles', icon: '✦', href: '/discover' },
-  { key: 'az-events', label: 'Events Around Arizona', icon: '🌵', href: '/az-events' },
 ];
 
 // The Settings area groups the settings screen with the notification inbox.

@@ -200,8 +200,8 @@ export default function HomeScreen() {
             <Link href="/apartments" asChild>
               <AppButton variant="secondary">Apartments near the rail</AppButton>
             </Link>
-            <Link href="/az-events" asChild>
-              <AppButton variant="secondary">Events Around Arizona</AppButton>
+            <Link href="/events" asChild>
+              <AppButton variant="secondary">Events across Arizona</AppButton>
             </Link>
             <Link href="/discover" asChild>
               <AppButton variant="secondary">Discover</AppButton>

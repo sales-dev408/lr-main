@@ -1,11 +1,11 @@
 const fs = require('fs');
-const cheerio = require('cheerio');
+const { parse } = require('node-html-parser');
 
 const html = fs.readFileSync('apartments.html', 'utf8');
-const $ = cheerio.load(html);
-const htmlStr = $('#wsite-content .paragraph').first().html() ?? '';
+const $ = parse(html);
+const htmlStr = $.querySelector('#wsite-content .paragraph')?.innerHTML ?? '';
 const lines = htmlStr.split(/<br\s*\/?>/i)
-  .map((l) => cheerio.load(l).text().replace(/[\u00a0\u200B-\u200D\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim())
+  .map((l) => parse(l).text.replace(/[\u00a0\u200B-\u200D\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim())
   .filter((l) => l && l !== 'Community Contact Station');
 
 const sections = new Set(['North Phoenix', 'Central', 'Downtown', 'Tempe', 'Mesa']);

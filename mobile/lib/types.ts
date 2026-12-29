@@ -292,6 +292,10 @@ export interface RssEvent {
   description: string | null;
   link: string | null;
   pubDate: string | null;
+  /** Inclusive end for multi-day events, when known. */
+  endDate?: string | null;
+  /** Source-specific date label, preserving ranges such as "Mar. 12–14". */
+  displayDate?: string | null;
   sourceName: string | null;
   imageUrl: string | null;
   city?: string | null;

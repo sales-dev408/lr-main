@@ -1,7 +1,8 @@
 // Recompute station/distance_miles/near_rail for apartments_hotels using the
 // now-geocoded stops table, then publish a new snapshot with updated apartments.
 const { Client } = require('pg');
-const DB = 'postgresql://postgres.okbolfpndeakmchpznmt:gfdsfgdfgsdrgeert@aws-1-us-east-2.pooler.supabase.com:5432/postgres';
+const DB = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+if (!DB) throw new Error('Set SUPABASE_DB_URL or DATABASE_URL before running this script');
 
 function haversine(lat1, lon1, lat2, lon2) {
   const rad = (d) => (d * Math.PI) / 180;

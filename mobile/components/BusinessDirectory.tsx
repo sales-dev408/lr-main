@@ -998,7 +998,7 @@ export function BusinessDirectory({ title, subtitle, config, adSlot = 2 }: Props
 
   const listHeader = (
     <View style={{ gap: 18, paddingBottom: 2 }}>
-      <BrandHeader subtitle={subtitle} />
+      <BrandHeader subtitle={`${title} · ${subtitle}`} />
       {adSlot ? <AdBanner slot={adSlot} /> : null}
       {mapSection}
       {filtersCard}

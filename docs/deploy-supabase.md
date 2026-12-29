@@ -68,7 +68,12 @@ Edge function (set with `supabase secrets set`):
   pooled string from Project Settings -> Database works well). `DATABASE_URL` is
   accepted as a fallback.
 - `PGSSLMODE=require`
-- `JWT_SECRET`
+- `JWT_SECRET` — required; the function refuses to start without it. For local
+  development only, a missing secret can use an insecure fallback when both
+  `APP_ENV=development` and `ALLOW_INSECURE_DEV_SECRETS=true` are set.
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` — used only to bootstrap the first owner
+  account when the admins table is empty. Use a strong unique password and
+  rotate it after first sign-in.
 - `JWT_EXPIRES_IN` (optional, defaults `7d`)
 - `POS_TOKEN_ENC_KEY`
 - `POS_STATE_SECRET`
@@ -107,7 +112,7 @@ psql "$SUPABASE_DB_URL" -f backend/src/db/migrations/009_push_notifications.sql
 psql "$SUPABASE_DB_URL" -f backend/src/db/migrations/010_map_coordinates.sql
 psql "$SUPABASE_DB_URL" -f backend/src/db/migrations/011_flash_deals.sql
 # function
-supabase secrets set SUPABASE_DB_URL=... JWT_SECRET=... POS_TOKEN_ENC_KEY=... ALLOWED_ORIGINS=... \
+supabase secrets set SUPABASE_DB_URL=... JWT_SECRET=... ADMIN_PASSWORD=... POS_TOKEN_ENC_KEY=... ALLOWED_ORIGINS=... \
   PASSCREATOR_API_KEY=... PASSCREATOR_TEMPLATE_ID=...
 supabase functions deploy router
 ```

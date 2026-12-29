@@ -1,4 +1,4 @@
-import postgres from 'npm:postgres';
+import postgres from 'npm:postgres@4.3.0';
 import { config } from './config.ts';
 
 const connectionString = config.databaseUrl;

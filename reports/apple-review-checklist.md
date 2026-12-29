@@ -80,7 +80,7 @@ Status legend: [ ] Untested / Pending | [x] Tested / Pass | [!] Issue found | [N
 
 ## 6. App Review Information
 - [x] Demo Account
-  - Admin: `owner@example.com` / `ChangeMe123!`. A test customer was also created and exercised.
+  - Admin: `owner@example.com` / `<redacted>`. A test customer was also created and exercised.
 - [x] Notes for Reviewer
   - The onboarding `414` issue was caused by Fastify `maxParamLength` and has been fixed by raising it to `256`.
   - Missing backend routes (`GET /api/admin/vendors/:id`, `/api/admin/settings`, `/api/admin/profile`) have been added and verified in the E2E test.

@@ -40,8 +40,8 @@ function regionFromMap(map: mapboxgl.Map): Region {
   // Web maps are often much wider than they are tall. Deriving both deltas
   // from zoom alone treats the viewport as square and makes marker filtering
   // discard pins that are visibly inside the left/right edges.
-  const longitudeDelta = Math.abs(bounds.getEast() - bounds.getWest());
-  const latitudeDelta = Math.abs(bounds.getNorth() - bounds.getSouth());
+  const longitudeDelta = bounds ? Math.abs(bounds.getEast() - bounds.getWest()) : 0.1;
+  const latitudeDelta = bounds ? Math.abs(bounds.getNorth() - bounds.getSouth()) : 0.1;
   return {
     latitude: center.lat,
     longitude: center.lng,

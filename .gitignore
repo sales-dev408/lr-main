@@ -12,3 +12,7 @@ supabase/.temp/
 .idea/
 mobile/.idea/
 scripts/out/
+
+# Python tooling
+__pycache__/
+*.pyc

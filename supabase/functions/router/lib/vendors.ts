@@ -224,6 +224,17 @@ export interface VendorDirectoryItem {
   walletUrl: null;
 }
 
+
+function nullableString(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function nullableNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export async function getVendorDirectory(vendorId?: string): Promise<VendorDirectoryItem[]> {
   // Read via PostgREST: the direct pg connection dies mid-transfer on this
   // multi-KB result set from edge isolates (CONNECTION_CLOSED / 546).
@@ -251,23 +262,22 @@ export async function getVendorDirectory(vendorId?: string): Promise<VendorDirec
 
   // Inner-join merge (mirrors the old SQL JOIN) and sort: boosted first,
   // then station (nulls last), then name.
-  const rows = vendors
-    .map((v) => {
-      const d = byVendor.get(v.id as string);
-      if (!d) return null;
-      return {
-        ...v,
-        discount_type: d.type ?? null,
-        discount_value: d.value ?? null,
-        discount_code: d.discount_code ?? null,
-        discount_description: d.description ?? null,
-        starts_at: d.starts_at ?? null,
-        ends_at: d.ends_at ?? null,
-        boosted: d.boosted ?? false,
-        members_only: d.members_only ?? false,
-      };
+  const rows: Array<Record<string, unknown>> = vendors
+    .flatMap((vendor): Array<Record<string, unknown>> => {
+      const discount = byVendor.get(vendor.id as string);
+      if (!discount) return [];
+      return [{
+        ...vendor,
+        discount_type: discount.type ?? null,
+        discount_value: discount.value ?? null,
+        discount_code: discount.discount_code ?? null,
+        discount_description: discount.description ?? null,
+        starts_at: discount.starts_at ?? null,
+        ends_at: discount.ends_at ?? null,
+        boosted: discount.boosted ?? false,
+        members_only: discount.members_only ?? false,
+      }];
     })
-    .filter((r): r is NonNullable<typeof r> => r !== null)
     .sort((a, b) => {
       const boost = (a.boosted ? 0 : 1) - (b.boosted ? 0 : 1);
       if (boost !== 0) return boost;
@@ -276,43 +286,49 @@ export async function getVendorDirectory(vendorId?: string): Promise<VendorDirec
     });
 
   return rows.map((row) => {
-    const type = (row.discount_type ?? 'fixed') as 'fixed' | 'percent' | 'bogo';
+    const rawType = nullableString(row.discount_type);
+    const type: 'fixed' | 'percent' | 'bogo' = rawType === 'percent' || rawType === 'bogo' ? rawType : 'fixed';
     const value = Number(row.discount_value ?? 0);
     const label = humanDiscountLabel(type, value);
+    const discountCode = nullableString(row.discount_code);
+    const discountDescription = nullableString(row.discount_description);
+    const startsAt = nullableString(row.starts_at);
+    const endsAt = nullableString(row.ends_at);
+    const boosted = row.boosted === true;
     return {
-      id: row.id,
-      name: row.name,
-      address: row.address ?? row.location,
-      city: row.city,
-      location: row.location,
-      category: row.category,
-      vendorType: row.vendor_type,
-      cuisine: row.cuisine,
-      station: row.station,
-      latitude: row.latitude,
-      longitude: row.longitude,
-      posSystem: row.pos_system,
-      iconUrl: row.icon_url,
-      logoUrl: row.logo_url,
-      phone: row.phone,
-      website: row.website,
-      membersOnly: row.members_only,
-      discountTerms: row.discount_terms ?? 'Cannot be applied with any other offer\nNot redeemable for cash\nCan be used 1 time per week',
+      id: String(row.id ?? ''),
+      name: String(row.name ?? ''),
+      address: nullableString(row.address) ?? nullableString(row.location),
+      city: nullableString(row.city),
+      location: nullableString(row.location),
+      category: nullableString(row.category),
+      vendorType: nullableString(row.vendor_type),
+      cuisine: nullableString(row.cuisine),
+      station: nullableString(row.station),
+      latitude: nullableNumber(row.latitude),
+      longitude: nullableNumber(row.longitude),
+      posSystem: nullableString(row.pos_system),
+      iconUrl: nullableString(row.icon_url),
+      logoUrl: nullableString(row.logo_url),
+      phone: nullableString(row.phone),
+      website: nullableString(row.website),
+      membersOnly: row.members_only === true,
+      discountTerms: nullableString(row.discount_terms) ?? 'Cannot be applied with any other offer\nNot redeemable for cash\nCan be used 1 time per week',
       discount: {
         type,
         value,
         label,
-        discountCode: row.discount_code,
-        description: row.discount_description,
-        startsAt: row.starts_at,
-        endsAt: row.ends_at,
-        boosted: row.boosted,
+        discountCode,
+        description: discountDescription,
+        startsAt,
+        endsAt,
+        boosted,
       },
-      discountCode: row.discount_code,
-      discountDescription: row.discount_description,
-      boosted: row.boosted,
-      startsAt: row.starts_at,
-      endsAt: row.ends_at,
+      discountCode,
+      discountDescription,
+      boosted,
+      startsAt,
+      endsAt,
       cardId: '',
       walletUrl: null,
     };

@@ -1,5 +1,5 @@
 import { dbQuery, restQuery } from './db.ts';
-import { z } from 'npm:zod';
+import { z } from 'npm:zod@4.6.7';
 
 const adminEventSchema = z.object({
   title: z.string().min(1),

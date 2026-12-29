@@ -6,12 +6,12 @@ dotenv.config();
 const envSchema = z.object({
   DATABASE_URL: z.string().optional(),
   PGSSLMODE: z.enum(['disable', 'prefer', 'require']).default('disable'),
-  JWT_SECRET: z.string().min(8).default('dev-secret-change-me'),
+  JWT_SECRET: z.string().trim().optional(),
   JWT_EXPIRES_IN: z.string().default('7d'),
   PORT: z.coerce.number().int().positive().default(4000),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   ADMIN_EMAIL: z.string().email().default('owner@example.com'),
-  ADMIN_PASSWORD: z.string().min(8).default('ChangeMe123!'),
+  ADMIN_PASSWORD: z.string().trim().default(''),
   CAPTCHA_PROVIDER: z.string().trim().default(''),
   CAPTCHA_SECRET: z.string().trim().default(''),
   APPLE_PASS_TYPE_ID: z.string().trim().default(''),
@@ -24,7 +24,7 @@ const envSchema = z.object({
   GOOGLE_WALLET_ISSUER_ID: z.string().trim().default(''),
   GOOGLE_WALLET_SERVICE_ACCOUNT_JSON: z.string().trim().default(''),
   POS_TOKEN_ENC_KEY: z.string().trim().default(''),
-  POS_STATE_SECRET: z.string().trim().default('dev-pos-state-secret'),
+  POS_STATE_SECRET: z.string().trim().default(''),
   VENDOR_PORTAL_URL: z.string().url().default('http://localhost:5174'),
   SQUARE_APP_ID: z.string().trim().default(''),
   SQUARE_APP_SECRET: z.string().trim().default(''),
@@ -52,10 +52,19 @@ const envSchema = z.object({
 
 const parsed = envSchema.parse(process.env);
 
+function requiredSecret(value: string | undefined, name: string): string {
+  if (value && value.length >= 8) return value;
+  if (value) throw new Error(`${name} must be at least 8 characters`);
+  if (process.env.ALLOW_INSECURE_DEV_SECRETS === 'true' && parsed.NODE_ENV !== 'production') {
+    return `dev-${name.toLowerCase().replaceAll('_', '-')}`;
+  }
+  throw new Error(`${name} is required. Set it in the environment; insecure development secrets require ALLOW_INSECURE_DEV_SECRETS=true outside production.`);
+}
+
 export const config = {
   databaseUrl: parsed.DATABASE_URL ?? '',
   pgSslMode: parsed.PGSSLMODE,
-  jwtSecret: parsed.JWT_SECRET,
+  jwtSecret: requiredSecret(parsed.JWT_SECRET, 'JWT_SECRET'),
   jwtExpiresIn: parsed.JWT_EXPIRES_IN,
   port: parsed.PORT,
   nodeEnv: parsed.NODE_ENV,

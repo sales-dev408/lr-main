@@ -78,7 +78,7 @@ function eventItems(limit: number): WidgetItem[] {
     title: event.name,
     subtitle: `${event.date} · ${event.location}`,
     detail: `${event.category} · ${AZ_ADMISSION_LABELS[event.admission]}`,
-    url: 'lrcard://az-events',
+    url: 'lrcard://events',
   }));
 }
 

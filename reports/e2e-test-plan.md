@@ -3,10 +3,10 @@
 ## Environment
 
 - Backend: `npm run dev --workspace=@lr/backend` on `http://localhost:4000`
-  - env: `DATABASE_URL=postgres://postgres:postgres@localhost:5432/lrmain`, `PGSSLMODE=disable`, `JWT_SECRET=dev-secret-change-me`, `ADMIN_EMAIL=owner@example.com`, `ADMIN_PASSWORD=ChangeMe123!`, `PORT=4000`, `NODE_ENV=development`
+  - env: `DATABASE_URL=postgres://postgres:postgres@localhost:5432/lrmain`, `PGSSLMODE=disable`, `JWT_SECRET=<redacted>`, `ADMIN_EMAIL=owner@example.com`, `ADMIN_PASSWORD=<redacted>`, `PORT=4000`, `NODE_ENV=development`
 - Admin dashboard: `npm run dev --workspace=@lr/admin-dashboard` on `http://localhost:5173` (Vite proxies `/api` to `http://localhost:4000` per `vite.config.ts:7-9`).
 - Mobile web: `cd mobile; npm run web -- --port 8081` (Expo) on `http://localhost:8081`; `EXPO_PUBLIC_API_BASE_URL` falls back to `http://localhost:4000/api` (`mobile/lib/config.ts:2`).
-- Postgres: `lr-postgres` on `localhost:5432` already migrated/seeded; admin exists at `owner@example.com / ChangeMe123!`.
+- Postgres: `lr-postgres` on `localhost:5432` already migrated/seeded; admin exists at `owner@example.com / <redacted>`.
 
 ## Code Traces (plan grounded in)
 
@@ -29,7 +29,7 @@
 
 Run a Node script (`reports/test-endpoints.js`) that:
 
-1. Authenticates admin: `POST /api/auth/admin/login` with `User-Agent: test-agent` and body `{ "email": "owner@example.com", "password": "ChangeMe123!" }`. Expect `200` and `token`.
+1. Authenticates admin: `POST /api/auth/admin/login` with `User-Agent: test-agent` and body `{ "email": "owner@example.com", "password": "<redacted>" }`. Expect `200` and `token`.
 2. Authenticates a test customer: `POST /api/auth/register` with `User-Agent`, body with first/last name, email, password, `termsAccepted`, `privacyAccepted`, `eulaAccepted: true`. Expect `201` and `token`.
 3. Registers a test vendor: `POST /api/vendor/register` with body `{ name, location, city, category, posType, email, password }`. Expect `201`.
 4. Logs the vendor in: `POST /api/auth/vendor/login` with `User-Agent`. Expect `200` and `token`.
@@ -129,7 +129,7 @@ Pass/fail criteria: For each call, the actual HTTP status must equal the expecte
 
 Start `npm run dev --workspace=@lr/admin-dashboard`.
 
-1. **Login**: Open `http://localhost:5173/login`. Type `owner@example.com` / `ChangeMe123!`, click **Sign in**. Pass: URL changes to `/`, top bar shows `owner@example.com · owner`.
+1. **Login**: Open `http://localhost:5173/login`. Type `owner@example.com` / `<redacted>`, click **Sign in**. Pass: URL changes to `/`, top bar shows `owner@example.com · owner`.
 2. **Sidebar has Ads and no Tickets**: After login, inspect the bottom tab nav (`Layout.tsx` NAV_ITEMS). Pass: visible tabs are Overview, Vendors, Marketing, Cards, Events, Ads, Content, Theme, Settings; no "Tickets".
 3. **Vendors page loads & CSV export works**: Click **Vendors**. Pass: page heading "Vendors" and list appears; click **Export to CSV** and a file named `vendors-<date>.csv` is downloaded to the default downloads directory within 3 seconds, containing header `Biz Name,...` and at least one row if vendors exist.
 4. **Ads CRUD with 3-slot limit**: Click **Ads**. Pass: page shows "Ad placements" and "Current ads".

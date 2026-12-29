@@ -1,7 +1,7 @@
 {
   "name": "mobile",
   "main": "expo-router/entry",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
     "@callstack/liquid-glass": "^0.8.1",
@@ -11,6 +11,7 @@
     "braces": "file:vendor/braces-3.0.4.tgz",
     "expo": "~57.0.28",
     "expo-blur": "~57.0.3",
+    "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.21",
     "expo-dev-client": "~57.0.20",
     "expo-font": "~57.0.4",
@@ -25,7 +26,7 @@
     "expo-symbols": "~57.0.3",
     "expo-updates": "~57.0.26",
     "mapbox-gl": "^3.28.0",
-    "node-forge": "1.4.4",
+    "node-forge": "1.6.0",
     "posthog-react-native": "^4.86.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",

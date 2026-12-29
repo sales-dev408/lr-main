@@ -134,7 +134,7 @@ export async function sendVendorWelcomeEmail(input: VendorWelcomeEmailInput): Pr
 export async function sendDealOfTheDayBlast(input: DealOfTheDayBlastInput): Promise<{ emails: number; sms: number; errors: string[] }> {
   const errors: string[] = [];
   let emails = 0;
-  let sms = 0;
+  const sms = 0;
 
   const emailRecipients = input.recipients.filter((r) => r.promoEmailOptIn && r.email && r.email.includes('@'));
   if (emailRecipients.length > 0) {

@@ -12,7 +12,8 @@ const staged = require('./out/services_1028_parsed.json');
 const DB = process.env.DATABASE_URL;
 if (!DB) { console.error('DATABASE_URL required'); process.exit(1); }
 const DRY = process.argv.includes('--dry');
-const MAPBOX = process.env.MAPBOX_ACCESS_TOKEN || 'pk.eyJ1Ijoic2FsZXMtZGV2MTIzIiwiYSI6ImNtc2kyYmJiOTA2d24yeG4xemxya3ZyNzYifQ.CynLROdxurBurDNpKJTfFQ';
+const MAPBOX = process.env.MAPBOX_ACCESS_TOKEN;
+if (!MAPBOX) throw new Error('Set MAPBOX_ACCESS_TOKEN before running this script');
 
 const DEFAULT_TERMS = 'Cannot be applied with any other offer\nNot redeemable for cash\nCan be used 1 time per week';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
