@@ -122,16 +122,23 @@ export async function updateApartment(
   let station = input.station ?? existing.station;
   let nearRail = existing.near_rail;
   let distanceMiles = existing.distance_miles;
+  const coordinatesChanged =
+    (input.latitude != null && input.latitude !== existing.latitude) ||
+    (input.longitude != null && input.longitude !== existing.longitude);
   if (latitude != null && longitude != null) {
     const nearest = await nearestRailStop(latitude, longitude);
     // If the stops table has not been geocoded yet, proximity is unknown rather
-    // than false. Keep the existing station/proximity instead of hiding a
-    // near-rail listing after an unrelated edit.
+    // than false. Preserve it for unrelated edits, but do not carry stale rail
+    // eligibility across a relocation.
     if (nearest.station && nearest.distanceMiles !== null) {
       const proximity = railProximity(nearest.station, nearest.distanceMiles);
       station = proximity.station ?? station;
       nearRail = proximity.nearRail;
       distanceMiles = proximity.distanceMiles;
+    } else if (coordinatesChanged) {
+      station = input.station ?? null;
+      nearRail = false;
+      distanceMiles = null;
     }
   }
   const rows = await dbQuery<ApartmentRecord>(
