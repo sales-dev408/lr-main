@@ -767,6 +767,9 @@ Deno.serve(async (request) => {
         [id, body.name ?? null, body.ownerName ?? null, body.address ?? null, body.category ?? null, body.email ?? null, body.phone ?? null, body.status ?? null, body.latitude ?? null, body.longitude ?? null, body.discountTerms ?? null, vendorType, cuisine, body.station ?? null, body.city ?? null, body.website ?? null],
       );
       if (body.discountType !== undefined || body.discountValue !== undefined || body.discountDescription !== undefined || body.discountStartsAt !== undefined || body.discountEndsAt !== undefined || body.boosted !== undefined || body.membersOnly !== undefined) {
+        const descriptionProvided = body.discountDescription !== undefined;
+        const startsProvided = body.discountStartsAt !== undefined;
+        const endsProvided = body.discountEndsAt !== undefined;
         if (body.discountType !== undefined || body.discountValue !== undefined) {
           // Upsert so vendors without a discount row get one created.
           const discountCode = generateDiscountCode({
@@ -780,15 +783,21 @@ Deno.serve(async (request) => {
              ON CONFLICT (vendor_id) DO UPDATE SET
                type = COALESCE($2, discounts.type), value = COALESCE($3, discounts.value),
                discount_code = COALESCE(discounts.discount_code, EXCLUDED.discount_code),
-               description = COALESCE($5, discounts.description), starts_at = COALESCE($6, discounts.starts_at),
-               ends_at = COALESCE($7, discounts.ends_at), boosted = COALESCE($8, discounts.boosted),
+               description = CASE WHEN $10 THEN $5 ELSE discounts.description END,
+               starts_at = CASE WHEN $11 THEN $6::timestamptz ELSE discounts.starts_at END,
+               ends_at = CASE WHEN $12 THEN $7::timestamptz ELSE discounts.ends_at END,
+               boosted = COALESCE($8, discounts.boosted),
                members_only = COALESCE($9, discounts.members_only), active = true, updated_at = now()`,
-            [id, body.discountType ?? null, body.discountValue ?? null, discountCode, body.discountDescription ?? null, body.discountStartsAt ?? null, body.discountEndsAt ?? null, body.boosted ?? null, body.membersOnly ?? null],
+            [id, body.discountType ?? null, body.discountValue ?? null, discountCode, body.discountDescription ?? null, body.discountStartsAt ?? null, body.discountEndsAt ?? null, body.boosted ?? null, body.membersOnly ?? null, descriptionProvided, startsProvided, endsProvided],
           );
         } else {
           await dbQuery(
-            `UPDATE discounts SET type = COALESCE($2, type), value = COALESCE($3, value), description = COALESCE($4, description), starts_at = COALESCE($5, starts_at), ends_at = COALESCE($6, ends_at), boosted = COALESCE($7, boosted), members_only = COALESCE($8, members_only), updated_at = now() WHERE vendor_id = $1`,
-            [id, body.discountType ?? null, body.discountValue ?? null, body.discountDescription ?? null, body.discountStartsAt ?? null, body.discountEndsAt ?? null, body.boosted ?? null, body.membersOnly ?? null],
+            `UPDATE discounts SET type = COALESCE($2, type), value = COALESCE($3, value),
+               description = CASE WHEN $9 THEN $4 ELSE description END,
+               starts_at = CASE WHEN $10 THEN $5::timestamptz ELSE starts_at END,
+               ends_at = CASE WHEN $11 THEN $6::timestamptz ELSE ends_at END,
+               boosted = COALESCE($7, boosted), members_only = COALESCE($8, members_only), updated_at = now() WHERE vendor_id = $1`,
+            [id, body.discountType ?? null, body.discountValue ?? null, body.discountDescription ?? null, body.discountStartsAt ?? null, body.discountEndsAt ?? null, body.boosted ?? null, body.membersOnly ?? null, descriptionProvided, startsProvided, endsProvided],
           );
         }
       }
