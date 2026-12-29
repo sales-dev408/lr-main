@@ -107,6 +107,16 @@ function formatDateTime(iso: string | null | undefined) {
   return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+function formatEventDateLabel(item: RssEvent): string {
+  const base = item.displayDate ?? formatDateTime(item.pubDate);
+  if (!item.displayDate || !item.pubDate || DATE_ONLY_RE.test(item.pubDate)) return base;
+  if (item.sourceName === 'Arizona statewide calendar') return base;
+  const date = new Date(item.pubDate);
+  if (Number.isNaN(date.getTime())) return base;
+  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return base.includes(time) ? base : `${base} · ${time}`;
+}
+
 // Date-only events (no time-of-day set) remain visible through the end of
 // their day rather than expiring at midnight.
 function isPastEvent(item: RssEvent): boolean {
@@ -463,7 +473,7 @@ export default function EventsScreen() {
               </Text>
               {item.pubDate ? (
                 <Text style={{ color: colors.brand, fontWeight: '600', fontSize: 14 * effectiveScale }} allowFontScaling={false}>
-                  {item.displayDate ?? formatDateTime(item.pubDate)}
+                  {formatEventDateLabel(item)}
                 </Text>
               ) : null}
               <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
