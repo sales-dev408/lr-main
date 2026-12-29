@@ -6,7 +6,8 @@ const staged = require('./out/hotels_oct_parsed.json');
 
 const DB = process.env.DATABASE_URL;
 const DRY = process.argv.includes('--dry');
-const MAPBOX = process.env.MAPBOX_ACCESS_TOKEN || 'pk.eyJ1Ijoic2FsZXMtZGV2MTIzIiwiYSI6ImNtc2kyYmJiOTA2d24yeG4xemxya3ZyNzYifQ.CynLROdxurBurDNpKJTfFQ';
+const MAPBOX = process.env.MAPBOX_ACCESS_TOKEN;
+if (!MAPBOX) throw new Error('Set MAPBOX_ACCESS_TOKEN before running this script');
 
 const norm = (s) => (s || '').normalize('NFKD').toLowerCase().replace(/[''’]/g, '').replace(/[^a-z0-9]/g, '');
 const namesSimilar = (a, b) => {

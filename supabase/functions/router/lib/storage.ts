@@ -56,7 +56,7 @@ export async function uploadImageDataUrl(path: string, dataUrl: string): Promise
       'Content-Type': decoded.contentType,
       'x-upsert': 'true',
     },
-    body: decoded.bytes,
+    body: new Blob([decoded.bytes.buffer as ArrayBuffer], { type: decoded.contentType }),
   });
 
   if (!res.ok) {

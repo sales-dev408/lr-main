@@ -54,14 +54,15 @@ function assertStatus(entry, actual, expected, details = {}) {
 
 async function main() {
   const stamp = Date.now().toString(36);
-  const adminEmail = 'owner@example.com';
-  const adminPassword = 'ChangeMe123!';
+  const adminEmail = process.env.ADMIN_EMAIL || 'owner@example.com';
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) throw new Error('Set ADMIN_PASSWORD before running this test script');
   const customerEmail = `test-customer-${stamp}@example.com`;
   const customerPhone = `602555${Math.floor(1000 + Math.random() * 9000)}`;
-  const customerPassword = 'Password123!';
-  const resetPassword = 'NewPass123!';
+  const customerPassword = `TestCustomer-${stamp}!`;
+  const resetPassword = `TestReset-${stamp}!`;
   const vendorEmail = `test-vendor-${stamp}@example.com`;
-  const vendorPassword = 'Password123!';
+  const vendorPassword = `TestVendor-${stamp}!`;
 
   // 1. health / root
   let r = await request('GET', '/health');

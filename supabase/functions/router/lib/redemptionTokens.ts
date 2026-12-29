@@ -2,9 +2,7 @@ import type { PoolClient } from './db.ts';
 import { withDbClient } from './db.ts';
 import { generateOpaqueToken } from './ids.ts';
 import { redeemDiscountWithClient } from './redeem.ts';
-import { toAppliedDiscount, humanDiscountLabel } from './discounts.ts';
 import { config } from './config.ts';
-import type { RedeemResult } from './types.ts';
 
 const TOKEN_TTL_MINUTES = 5;
 const DEFAULT_TERMS = 'Cannot be applied with any other offer\nNot redeemable for cash\nCan be used 1 time per week';
@@ -33,7 +31,7 @@ export interface RedeemTokenResult {
 // Redemption tokens are fully anonymous — any guest can generate a short-lived
 // QR for a vendor's active deal. Discounts hang off the vendor directly now
 // that the membership card system is gone.
-export async function createRedemptionToken(client: PoolClient, userId: string | null, vendorId: string, baseUrl?: string): Promise<RedemptionTokenPayload> {
+export async function createRedemptionToken(client: PoolClient, _userId: string | null, vendorId: string, baseUrl?: string): Promise<RedemptionTokenPayload> {
   const discountRows = await client.query<{
     id: string;
     type: 'fixed' | 'percent' | 'bogo';
@@ -79,7 +77,7 @@ export async function createRedemptionToken(client: PoolClient, userId: string |
   const base = rawBase.replace(/\/$/, '');
   const url = `${base.replace(/\/$/, '')}/redeem/${token}`;
 
-  const computed = toAppliedDiscount({ type: discount.type, value: numericValue, description: discount.description });
+  const amountApplied = discount.type === 'fixed' ? numericValue : 0;
 
   await client.query(
     `INSERT INTO redemption_tokens (token, vendor_id, discount_id, status, created_at, expires_at)
@@ -94,7 +92,7 @@ export async function createRedemptionToken(client: PoolClient, userId: string |
     discountLabel: label,
     discountDescription: discount.description?.trim() || label,
     terms,
-    amountApplied: computed.amountApplied ?? 0,
+    amountApplied,
     expiresAt: expiresAt.toISOString(),
   };
 }

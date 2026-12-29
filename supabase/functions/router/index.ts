@@ -1,16 +1,13 @@
-import { z } from 'npm:zod';
-import bcrypt from 'npm:bcryptjs';
+import { z } from 'npm:zod@4.6.7';
+import bcrypt from 'npm:bcryptjs@3.0.3';
 import { config } from './lib/config.ts';
 import { authenticate, requireRole } from './lib/auth.ts';
 import { dbQuery, restQuery, restQueryPage, withDbClient } from './lib/db.ts';
 import { getAdminAnalytics, getVendorAnalytics } from './lib/analytics.ts';
-import { buildLookupDiscountView } from './lib/discounts.ts';
-import { redeemDiscount } from './lib/redeem.ts';
 import { createVendorWithDiscount, getAdminVendorById, getVendorDirectory, inferCuisine, inferVendorType } from './lib/vendors.ts';
 import { generateDiscountCode, humanDiscountLabel } from './lib/codes.ts';
 import { qrCodeUrl } from './lib/quickchart.ts';
 import { createRedemptionToken, redeemByToken, affirmRedemptionToken } from './lib/redemptionTokens.ts';
-import type { DiscountRule } from './lib/types.ts';
 import {
   createContentBlock,
   deleteContentBlock,
@@ -61,17 +58,25 @@ import {
   updateStop,
 } from './lib/stops.ts';
 
-const contentCreateSchema = z.object({
-  kind: z.enum(['text', 'article', 'image', 'file', 'embed']).default('text'),
-  title: z.string().min(1),
+const contentShape = {
+  kind: z.enum(['text', 'article', 'image', 'file', 'embed']).optional(),
+  title: z.string().min(1).optional(),
   body: z.string().optional(),
   url: z.string().optional(),
   dataUrl: z.string().optional(),
   position: z.number().int().optional(),
   published: z.boolean().optional(),
+};
+
+const contentCreateSchema = z.object(contentShape).extend({
+  kind: z.enum(['text', 'article', 'image', 'file', 'embed']).default('text'),
+  title: z.string().min(1),
 });
 
-const contentUpdateSchema = contentCreateSchema.partial();
+// PATCH schemas must not inherit create-time defaults: zod reapplies those
+// defaults even when the client omits the key, which would silently overwrite
+// existing rows on every partial update.
+const contentUpdateSchema = z.object(contentShape);
 
 // Theme colors are hex values everywhere (app, clip, admin color inputs), so
 // rejecting anything else keeps markup/control characters out of stored data.
@@ -89,6 +94,71 @@ const themeTabSchema = z.object({
 
 const adminLoginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
+const adminSettingsSchema = z.object({
+  email: z.string().email().optional(),
+  password: z.string().min(8).optional(),
+  location: z.string().max(200).optional().nullable(),
+});
+
+const discountTypeSchema = z.enum(['fixed', 'percent', 'bogo']);
+
+const adminVendorShape = {
+  name: z.string().min(1).optional(),
+  ownerName: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  station: z.string().optional().nullable(),
+  category: z.string().min(1).optional(),
+  email: z.string().email().optional().nullable(),
+  phone: z.string().optional().nullable(),
+  website: z.string().optional().nullable(),
+  discountType: discountTypeSchema.optional(),
+  discountValue: z.number().optional(),
+  discountDescription: z.string().optional().nullable(),
+  discountTerms: z.string().optional().nullable(),
+  discountStartsAt: z.string().optional().nullable(),
+  discountEndsAt: z.string().optional().nullable(),
+  boosted: z.boolean().optional(),
+  membersOnly: z.boolean().optional(),
+  latitude: z.number().optional().nullable(),
+  longitude: z.number().optional().nullable(),
+  iconDataUrl: z.string().optional().nullable(),
+  logoDataUrl: z.string().optional().nullable(),
+};
+
+const adminVendorCreateSchema = z.object(adminVendorShape).extend({
+  name: z.string().min(1),
+  category: z.string().min(1),
+  discountType: discountTypeSchema.default('percent'),
+  discountValue: z.number().default(0),
+});
+
+const adminVendorUpdateSchema = z.object(adminVendorShape).extend({
+  status: z.string().min(1).optional(),
+});
+
+const discountShape = {
+  vendorId: z.string().uuid().optional(),
+  type: discountTypeSchema.optional(),
+  value: z.number().optional(),
+  minPurchase: z.number().optional(),
+  maxUsesTotal: z.number().int().positive().optional().nullable(),
+  maxUsesPerCustomer: z.number().int().positive().optional().nullable(),
+  cityOverrides: z.record(z.string(), z.object({ type: discountTypeSchema.optional(), value: z.number().optional() })).optional(),
+  active: z.boolean().optional(),
+};
+
+const discountSchema = z.object(discountShape).extend({
+  vendorId: z.string().uuid(),
+  type: discountTypeSchema,
+  value: z.number(),
+  minPurchase: z.number().default(0),
+  cityOverrides: z.record(z.string(), z.object({ type: discountTypeSchema.optional(), value: z.number().optional() })).default({}),
+  active: z.boolean().default(true),
+});
+
+const discountUpdateSchema = z.object(discountShape);
+
 const themeSchema = z.object({
   brand: hexColorSchema,
   primaryGradient: z.tuple([hexColorSchema, hexColorSchema]),
@@ -96,56 +166,28 @@ const themeSchema = z.object({
   mode: z.enum(['nba-allstar']).nullish(),
 });
 
-const adSchema = z.object({
+const adShape = {
+  slot: z.number().int().min(1).max(5).optional(),
+  image_url: z.string().min(1).optional(),
+  link_url: z.string().min(1).nullable().optional(),
+  active: z.boolean().optional(),
+};
+
+const adSchema = z.object(adShape).extend({
   slot: z.number().int().min(1).max(5),
   image_url: z.string().min(1),
-  link_url: z.string().min(1).nullable().optional(),
   active: z.boolean().default(true),
 });
 
-const adUpdateSchema = adSchema.partial();
+const adUpdateSchema = z.object(adShape);
 
 
-function buildPushPreferences(row: Pick<UserProfileRow, 'push_enabled_new_vendor' | 'push_enabled_expiring_deal' | 'push_enabled_local_event'>) {
-  return {
-    newVendor: row.push_enabled_new_vendor,
-    expiringDeal: row.push_enabled_expiring_deal,
-    localEvent: row.push_enabled_local_event,
-  };
-}
-
-function mapUserProfileRow(row: UserProfileRow) {
-  return {
-    id: row.id,
-    email: row.email,
-    phone: row.phone,
-    fullName: row.full_name,
-    firstName: row.first_name,
-    lastName: row.last_name,
-    city: row.city,
-    status: row.status,
-    pushPreferences: buildPushPreferences(row),
-    promoEmailOptIn: row.promo_email_opt_in,
-    promoSmsOptIn: row.promo_sms_opt_in,
-    termsAcceptedAt: row.terms_accepted_at,
-    privacyAcceptedAt: row.privacy_accepted_at,
-    eulaAcceptedAt: row.eula_accepted_at,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
 
 function corsOrigin(request: Request): string {
   const origin = request.headers.get('origin');
   if (!origin) return '*';
   if (config.allowedOrigins.length === 0) return '*';
   return config.allowedOrigins.includes(origin) ? origin : config.allowedOrigins[0]!;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  const code = (error as { code?: unknown })?.code;
-  const message = String((error as { message?: unknown })?.message ?? '');
-  return code === '23505' || message.includes('unique constraint');
 }
 
 function escapeHtml(input: string): string {
@@ -314,17 +356,6 @@ function json(request: Request, body: unknown, init: ResponseInit = {}): Respons
   return new Response(payload, { ...init, headers });
 }
 
-function noContent(request: Request): Response {
-  return new Response(null, {
-    status: 204,
-    headers: {
-      'Access-Control-Allow-Origin': corsOrigin(request),
-      'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, cache-control, pragma',
-      'Access-Control-Allow-Methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-    },
-  });
-}
-
 function getIp(request: Request): string | null {
   return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null;
 }
@@ -375,19 +406,6 @@ async function readJsonBody<T>(request: Request, fallback: T): Promise<T> {
   const text = await request.text();
   if (!text) return fallback;
   return JSON.parse(text) as T;
-}
-
-function encodeBase64UrlJson(value: unknown): string {
-  return btoa(JSON.stringify(value)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-}
-
-function decodeBase64UrlJson<T>(value: string): T | null {
-  try {
-    const jsonText = atob(value.replaceAll('-', '+').replaceAll('_', '/').padEnd(Math.ceil(value.length / 4) * 4, '='));
-    return JSON.parse(jsonText) as T;
-  } catch {
-    return null;
-  }
 }
 
 async function issueToken(role: 'customer' | 'vendor' | 'admin', id: string, email?: string | null) {
@@ -520,8 +538,6 @@ Deno.serve(async (request) => {
     }
   }
 
-  const baseUrl = config.publicApiBaseUrl || `${url.origin}/functions/v1/router`;
-
   if (request.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
@@ -584,7 +600,7 @@ Deno.serve(async (request) => {
       if (!admin) {
         const counted = await dbQuery<{ count: string }>('SELECT count(*)::text AS count FROM admins');
         const noAdmins = counted[0]?.count === '0';
-        if (noAdmins && body.email.toLowerCase() === config.adminEmail.toLowerCase() && body.password === config.adminPassword) {
+        if (noAdmins && config.adminPassword.length >= 8 && body.email.toLowerCase() === config.adminEmail.toLowerCase() && body.password === config.adminPassword) {
           const seedHash = await bcrypt.hash(body.password, 10);
           const created = await dbQuery<{ id: string; email: string; password_hash: string; role: string }>(
             `INSERT INTO admins (email, password_hash, role) VALUES ($1, $2, 'owner') RETURNING id, email::text AS email, password_hash, role`,
@@ -893,7 +909,7 @@ Deno.serve(async (request) => {
       const auth = requireRole(request, ['admin']);
       if (auth instanceof Response) return auth;
       const id = path.split('/').pop()!;
-      const body = discountSchema.partial().parse(await readJsonBody(request, {}));
+      const body = discountUpdateSchema.parse(await readJsonBody(request, {}));
       const rows = await dbQuery(
         `UPDATE discounts SET vendor_id = COALESCE($2, vendor_id), type = COALESCE($3, type), value = COALESCE($4, value), min_purchase = COALESCE($5, min_purchase), max_uses_total = COALESCE($6, max_uses_total), max_uses_per_customer = COALESCE($7, max_uses_per_customer), city_overrides = COALESCE($8::jsonb, city_overrides), active = COALESCE($9, active), updated_at = now() WHERE id = $1 RETURNING *`,
         [id, body.vendorId ?? null, body.type ?? null, body.value ?? null, body.minPurchase ?? null, body.maxUsesTotal ?? null, body.maxUsesPerCustomer ?? null, body.cityOverrides ? JSON.stringify(body.cityOverrides) : null, body.active ?? null],
@@ -1511,6 +1527,7 @@ Deno.serve(async (request) => {
     if (error instanceof z.ZodError) {
       return json(request, { error: 'Validation error', issues: error.issues }, { status: 400 });
     }
-    return json(request, { error: error instanceof Error ? error.message : 'Internal Server Error' }, { status: 500 });
+    console.error('[router] request failed', error);
+    return json(request, { error: 'Internal Server Error' }, { status: 500 });
   }
 });

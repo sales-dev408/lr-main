@@ -1,13 +1,15 @@
 const BASE_API = 'http://localhost:4000/api';
 const BASE_ROOT = 'http://localhost:4000';
 
-const adminEmail = 'owner@example.com';
-const adminPassword = 'ChangeMe123!';
+const adminEmail = process.env.ADMIN_EMAIL || 'owner@example.com';
+const adminPassword = process.env.ADMIN_PASSWORD;
+if (!adminPassword) throw new Error('Set ADMIN_PASSWORD before running this script');
 
 const stamp = Date.now().toString(36);
 const customerEmail = `test-customer-${stamp}@example.com`;
 const customerPhone = `602555${Math.floor(1000 + Math.random() * 9000)}`;
-const customerPassword = 'Password123!';
+const customerPassword = `TestCustomer-${stamp}!`;
+const vendorPassword = `TestVendor-${stamp}!`;
 
 async function request(method, path, { token, body, base = BASE_API } = {}) {
   const headers = { 'User-Agent': 'lr-e2e-test' };
@@ -67,7 +69,7 @@ async function main() {
       posType: 'square',
       email: vendorEmail,
       phone: customerPhone,
-      password: 'Password123!',
+      password: vendorPassword,
       discountType: 'percent',
       discountValue: 20,
       status: 'approved',

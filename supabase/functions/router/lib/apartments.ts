@@ -1,5 +1,5 @@
 import { dbQuery, restQuery } from './db.ts';
-import { z } from 'npm:zod';
+import { z } from 'npm:zod@4.6.7';
 
 export interface ApartmentRecord {
   id: string;
@@ -38,8 +38,6 @@ export const apartmentSchema = z.object({
 
 const COLUMNS = 'id, name, listing_type, section, station, address, city, state, zip, phone, website, latitude, longitude, near_rail, distance_miles, created_at, updated_at';
 
-const MILES_PER_METER = 0.000621371;
-
 function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (deg: number) => (deg * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
@@ -53,10 +51,10 @@ function haversineMiles(lat1: number, lon1: number, lat2: number, lon2: number):
 
 async function nearestRailStop(latitude: number, longitude: number): Promise<{ station: string | null; distanceMiles: number | null }> {
   const rows = await dbQuery<{ station: string; lat: number; lng: number }>(
-    `SELECT station, AVG(latitude) AS lat, AVG(longitude) AS lng
-     FROM vendors
-     WHERE station IS NOT NULL AND latitude IS NOT NULL AND longitude IS NOT NULL
-     GROUP BY station`,
+    `SELECT name AS station, AVG(latitude) AS lat, AVG(longitude) AS lng
+     FROM stops
+     WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+     GROUP BY name`,
   );
   let nearest: { station: string | null; distanceMiles: number | null } = { station: null, distanceMiles: null };
   let best = Infinity;
@@ -75,7 +73,7 @@ function railProximity(station: string | null, distanceMiles: number | null): { 
   return { nearRail: distanceMiles <= 0.5, station, distanceMiles };
 }
 
-export async function listApartments(opts: { nearRail?: boolean } = {}): Promise<ApartmentRecord[]> {
+export function listApartments(opts: { nearRail?: boolean } = {}): Promise<ApartmentRecord[]> {
   // Read via PostgREST: the direct pg connection dies mid-transfer on
   // multi-KB result sets from edge isolates (CONNECTION_CLOSED / 546).
   const params: Array<[string, string]> = [

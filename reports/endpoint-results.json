@@ -28,7 +28,7 @@
     "status": 200,
     "ok": true,
     "body": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlNTUxMmMwMC1jOTQzLTQxYzEtOWZhNC03MjhkYTllODBmOGYiLCJyb2xlIjoiYWRtaW4iLCJlbWFpbCI6Im93bmVyQGV4YW1wbGUuY29tIiwiaWF0IjoxNzg2MDQyMzQ2LCJleHAiOjE3ODY2NDcxNDZ9.EF3ZWcdLK48xuz_F1ONVkHOz0pzIiGL2uCPzulgiUIo",
+      "token": "<redacted>",
       "expiresIn": "7d",
       "profile": {
         "id": "e5512c00-c943-41c1-9fa4-728da9e80f8f",
@@ -44,7 +44,7 @@
     "status": 201,
     "ok": true,
     "body": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2MjM4OWJlMi01YzFmLTQ5M2MtODljOC0yMTM0YjE5MGQ0NTYiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6InRlc3QtY3VzdG9tZXItbXNodmh5YmVAZXhhbXBsZS5jb20iLCJpYXQiOjE3ODYwNDIzNDYsImV4cCI6MTgxNzU3ODM0Nn0.AVBJlLFMWzcboPpgA_fuXfEyFMbpGjE9DpJnNEfF_EM",
+      "token": "<redacted>",
       "expiresIn": "365d",
       "profile": {
         "id": "62389be2-5c1f-493c-89c8-2134b190d456",
@@ -86,7 +86,7 @@
     "status": 200,
     "ok": true,
     "body": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjNmY1N2ZlNS01YjFhLTQ3NTgtYjQyYS04ODE0YzliNGQ5OGMiLCJyb2xlIjoidmVuZG9yIiwiZW1haWwiOiJ0ZXN0LXZlbmRvci1tc2h2aHliZUBleGFtcGxlLmNvbSIsImlhdCI6MTc4NjA0MjM0NiwiZXhwIjoxNzg2NjQ3MTQ2fQ.IvclPWBFbO2-VDXc0lzn47WBr5M2mWgXOx66JH2M3sk",
+      "token": "<redacted>",
       "expiresIn": "7d",
       "profile": {
         "id": "c6f57fe5-5b1a-4758-b42a-8814c9b4d98c",
@@ -107,7 +107,7 @@
     "status": 200,
     "ok": true,
     "body": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2MjM4OWJlMi01YzFmLTQ5M2MtODljOC0yMTM0YjE5MGQ0NTYiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6InRlc3QtY3VzdG9tZXItbXNodmh5YmVAZXhhbXBsZS5jb20iLCJpYXQiOjE3ODYwNDIzNDYsImV4cCI6MTgxNzU3ODM0Nn0.AVBJlLFMWzcboPpgA_fuXfEyFMbpGjE9DpJnNEfF_EM",
+      "token": "<redacted>",
       "expiresIn": "365d",
       "profile": {
         "id": "62389be2-5c1f-493c-89c8-2134b190d456",
@@ -138,7 +138,7 @@
     "status": 200,
     "ok": true,
     "body": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxZmQyOGYyNi1hNmNlLTQzZDMtYTIxNC03YTljZTE0NjAxZjUiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6bnVsbCwiaWF0IjoxNzg2MDQyMzQ2LCJleHAiOjE4MTc1NzgzNDZ9.6__Rj5_QB6HH9dg-izlw6wNXnYBi1-KkcG9R4bid20I",
+      "token": "<redacted>",
       "expiresIn": "365d",
       "profile": {
         "id": "1fd28f26-a6ce-43d3-a214-7a9ce14601f5",
@@ -190,7 +190,7 @@
     "status": 200,
     "ok": true,
     "body": {
-      "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2MjM4OWJlMi01YzFmLTQ5M2MtODljOC0yMTM0YjE5MGQ0NTYiLCJyb2xlIjoiY3VzdG9tZXIiLCJlbWFpbCI6InRlc3QtY3VzdG9tZXItbXNodmh5YmVAZXhhbXBsZS5jb20iLCJpYXQiOjE3ODYwNDIzNDcsImV4cCI6MTgxNzU3ODM0N30.gck7d9eVFxGHZQLD1b98MQFcd3YDh7APgzLFG7IESo0",
+      "token": "<redacted>",
       "expiresIn": "365d",
       "profile": {
         "id": "62389be2-5c1f-493c-89c8-2134b190d456",
@@ -2095,7 +2095,7 @@
     "status": 200,
     "ok": true,
     "body": {
-      "token": "xcRK_PF9tEhaDJOfRiFUmAVx",
+      "token": "<redacted>",
       "url": "/redeem/xcRK_PF9tEhaDJOfRiFUmAVx",
       "vendorName": "Updated Vendor mshvhybe",
       "discountLabel": "15% off",

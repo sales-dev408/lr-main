@@ -4,7 +4,8 @@ const { Client } = require('pg');
 const crypto = require('crypto');
 const enriched = require('./out/enriched.json');
 
-const DB = 'postgresql://postgres.okbolfpndeakmchpznmt:gfdsfgdfgsdrgeert@aws-1-us-east-2.pooler.supabase.com:5432/postgres';
+const DB = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+if (!DB) throw new Error('Set SUPABASE_DB_URL or DATABASE_URL before running this script');
 const DEFAULT_TERMS = 'Cannot be applied with any other offer\nNot redeemable for cash\nCan be used 1 time per week';
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 

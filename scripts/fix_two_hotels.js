@@ -1,6 +1,8 @@
 const { Client } = require('pg');
-const DB = 'postgresql://postgres.okbolfpndeakmchpznmt:gfdsfgdfgsdrgeert@aws-1-us-east-2.pooler.supabase.com:5432/postgres';
-const MAPBOX = 'pk.eyJ1Ijoic2FsZXMtZGV2MTIzIiwiYSI6ImNtc2kyYmJiOTA2d24yeG4xemxya3ZyNzYifQ.CynLROdxurBurDNpKJTfFQ';
+const DB = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+if (!DB) throw new Error('Set SUPABASE_DB_URL or DATABASE_URL before running this script');
+const MAPBOX = process.env.MAPBOX_ACCESS_TOKEN;
+if (!MAPBOX) throw new Error('Set MAPBOX_ACCESS_TOKEN before running this script');
 async function geo(q) {
   const r = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?access_token=${MAPBOX}&limit=1&country=US&bbox=-112.6,33.1,-111.4,33.8`);
   const d = await r.json();

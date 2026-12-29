@@ -7,6 +7,9 @@ async function main(): Promise<void> {
   if (!config.databaseUrl) {
     throw new Error('DATABASE_URL is required to seed the database');
   }
+  if (config.adminPassword.length < 8) {
+    throw new Error('ADMIN_PASSWORD must be at least 8 characters to seed the initial admin');
+  }
 
   await withDbClient(async (client) => {
     await client.query('BEGIN');
@@ -28,8 +31,9 @@ async function main(): Promise<void> {
       ] as const;
 
       const vendorIds: string[] = [];
+      const vendorSeedPassword = process.env.VENDOR_SEED_PASSWORD || generateOpaqueToken(18);
       for (const vendor of vendorSeed) {
-        const passwordHash = await bcrypt.hash('Vendor123!', 10);
+        const passwordHash = await bcrypt.hash(vendorSeedPassword, 10);
         const inserted = await client.query<{ id: string }>(
           `
             INSERT INTO vendors (name, location, city, category, pos_type, email, password_hash, status)

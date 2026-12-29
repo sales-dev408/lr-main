@@ -1,5 +1,5 @@
 import { dbQuery, restQuery } from './db.ts';
-import { z } from 'npm:zod';
+import { z } from 'npm:zod@4.6.7';
 
 export interface RealEstateRecord {
   id: string;
@@ -53,7 +53,7 @@ export const realEstateSchema = z.object({
 const COLUMNS =
   'id, title, description, price, beds, baths, sqft, property_type, listing_status, address, city, state, zip, phone, email, website, image_url, station, latitude, longitude, active, created_at, updated_at';
 
-export async function listRealEstate(opts: { activeOnly?: boolean } = {}): Promise<RealEstateRecord[]> {
+export function listRealEstate(opts: { activeOnly?: boolean } = {}): Promise<RealEstateRecord[]> {
   // Read via PostgREST: the direct pg connection dies mid-transfer on
   // multi-KB result sets from edge isolates (CONNECTION_CLOSED / 546).
   const params: Array<[string, string]> = [

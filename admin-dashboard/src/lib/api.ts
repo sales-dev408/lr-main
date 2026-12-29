@@ -6,7 +6,6 @@ import type {
   AdminSettings,
   ApartmentRecord,
   AuthResponse,
-  CardDetailResponse,
   CardSummary,
   ContentBlock,
   ContentKind,

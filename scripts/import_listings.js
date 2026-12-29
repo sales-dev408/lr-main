@@ -3,7 +3,8 @@
 // published snapshot's apartments array.
 const fs = require('fs');
 const { Client } = require('pg');
-const DB = 'postgresql://postgres.okbolfpndeakmchpznmt:gfdsfgdfgsdrgeert@aws-1-us-east-2.pooler.supabase.com:5432/postgres';
+const DB = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+if (!DB) throw new Error('Set SUPABASE_DB_URL or DATABASE_URL before running this script');
 
 const enriched = JSON.parse(fs.readFileSync('out/enriched.json', 'utf8'));
 

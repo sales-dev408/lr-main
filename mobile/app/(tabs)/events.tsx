@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Image, Linking, Platform, RefreshControl, Text, useWindowDimensions, View } from 'react-native';
-import { Link, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { AppButton, Banner, BrandHeader, FieldInput, GlassCard, Pill, Screen, SectionTitle, Spinner } from '@/components/Ui';
 import { LinkifiedText } from '@/components/LinkifiedText';
 import { ScrollToTopButton } from '@/components/ScrollToTopButton';
@@ -24,6 +24,63 @@ const MIN_CARD_WIDTH = 280;
 // as full date/times, not date-only strings.
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+type AzEventsModule = typeof import('@/lib/azEvents');
+
+let azEventsModuleCache: AzEventsModule | null = null;
+let statewideEventsCache: RssEvent[] | null = null;
+
+function getAzEventsModule(): AzEventsModule {
+  if (!azEventsModuleCache) {
+    // The statewide events dataset is large; evaluate it only when this tab renders.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    azEventsModuleCache = require('@/lib/azEvents') as AzEventsModule;
+  }
+  return azEventsModuleCache;
+}
+
+function cityFromLocation(location: string): string | null {
+  const trimmed = location.trim();
+  if (!trimmed) return null;
+  if (/^mesa arts center|^mesa amphitheatre/i.test(trimmed)) return 'Mesa';
+  return trimmed.split('/')[0]?.trim() || trimmed;
+}
+
+function normalizeEventKey(title: string, pubDate: string | null): string {
+  const withoutTime = title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
+  const normalizedTitle = withoutTime.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!pubDate) return `${normalizedTitle}:undated`;
+  const date = new Date(pubDate);
+  const day = Number.isNaN(date.getTime()) ? pubDate : date.toISOString().slice(0, 10);
+  return `${normalizedTitle}:${day}`;
+}
+
+function getStatewideEvents(): RssEvent[] {
+  if (statewideEventsCache) return statewideEventsCache;
+  const az = getAzEventsModule();
+  statewideEventsCache = az.AZ_EVENT_MONTHS.flatMap((month) =>
+    month.events.map((event, index) => {
+      const range = az.azEventRange(event.date, month.month);
+      const inclusiveEnd = range ? new Date(range.end.getTime()) : null;
+      inclusiveEnd?.setHours(23, 59, 59, 999);
+      return {
+        id: `az-${month.month}-${index}`,
+        title: event.name,
+        description: [event.location, event.category, az.AZ_ADMISSION_LABELS[event.admission]].filter(Boolean).join(' · '),
+        link: event.url.trim() ? event.url : null,
+        pubDate: range ? range.start.toISOString() : null,
+        endDate: inclusiveEnd ? inclusiveEnd.toISOString() : null,
+        displayDate: event.date,
+        sourceName: 'Arizona statewide calendar',
+        imageUrl: null,
+        city: cityFromLocation(event.location),
+        sport: /nba|nfl|football|basketball|baseball|hockey|softball|running|cycling|rodeo|sports/i.test(event.category) ? event.category : null,
+        eventType: event.category,
+      } satisfies RssEvent;
+    }),
+  );
+  return statewideEventsCache;
+}
+
 function formatDateTime(iso: string | null | undefined) {
   if (!iso) return '';
   const dateOnly = DATE_ONLY_RE.test(iso);
@@ -39,6 +96,10 @@ function formatDateTime(iso: string | null | undefined) {
 // Date-only events (no time-of-day set) remain visible through the end of
 // their day rather than expiring at midnight.
 function isPastEvent(item: RssEvent): boolean {
+  if (item.endDate) {
+    const end = new Date(item.endDate);
+    if (!Number.isNaN(end.getTime())) return end.getTime() < Date.now();
+  }
   if (!item.pubDate) return false;
   const dateOnly = DATE_ONLY_RE.test(item.pubDate);
   const d = new Date(dateOnly ? `${item.pubDate}T23:59:59` : item.pubDate);
@@ -66,22 +127,16 @@ function filterByViewMode(events: RssEvent[], mode: ViewMode): RssEvent[] {
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - now.getDay()));
-  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   
   return events.filter((event) => {
     if (!event.pubDate) return false;
-    const eventDate = new Date(event.pubDate);
-    
-    switch (mode) {
-      case 'day':
-        return eventDate >= startOfDay && eventDate < endOfDay;
-      case 'week':
-        return eventDate >= startOfDay && eventDate <= endOfWeek;
-      case 'month':
-        return eventDate >= startOfDay && eventDate <= endOfMonth;
-      default:
-        return true;
-    }
+    const eventStart = new Date(event.pubDate);
+    if (Number.isNaN(eventStart.getTime())) return false;
+    const eventEnd = event.endDate ? new Date(event.endDate) : eventStart;
+    if (Number.isNaN(eventEnd.getTime())) return false;
+    const windowEnd = mode === 'day' ? endOfDay : mode === 'week' ? endOfWeek : endOfMonth;
+    return eventStart < windowEnd && eventEnd >= startOfDay;
   });
 }
 
@@ -133,9 +188,18 @@ export default function EventsScreen() {
   const cardWidth = (availableWidth - gap * (columns - 1)) / columns;
 
   const applyEvents = useCallback((data: RssEvent[]) => {
-    // Auto-remove events whose date/time has already passed, then sort
-    // soonest-first so the closest upcoming events show at the top.
-    setItems(data.filter((e) => !isPastEvent(e)).sort(compareByTime));
+    // Merge feed/admin events with the statewide calendar without overwriting
+    // either source. Exact same-day duplicates prefer the dynamic feed copy.
+    const dynamicEvents = data.filter((e) => !isPastEvent(e));
+    const seen = new Set(dynamicEvents.map((event) => normalizeEventKey(event.title, event.pubDate)));
+    const statewide: RssEvent[] = [];
+    for (const event of getStatewideEvents()) {
+      const key = normalizeEventKey(event.title, event.pubDate);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      statewide.push(event);
+    }
+    setItems([...dynamicEvents, ...statewide].filter((e) => !isPastEvent(e)).sort(compareByTime));
   }, []);
 
   const load = useCallback(async () => {
@@ -250,10 +314,7 @@ export default function EventsScreen() {
   const header = useMemo(
     () => (
       <View style={{ gap: 14, paddingBottom: 12 }}>
-        <BrandHeader subtitle="Local events & happenings" />
-        <Link href="/az-events" asChild>
-          <AppButton variant="secondary">🌵 Events Around Arizona →</AppButton>
-        </Link>
+        <BrandHeader subtitle="Events · local listings & statewide Arizona calendar" />
         <GlassCard>
           <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -357,7 +418,7 @@ export default function EventsScreen() {
               </Text>
               {item.pubDate ? (
                 <Text style={{ color: colors.brand, fontWeight: '600', fontSize: 14 * effectiveScale }} allowFontScaling={false}>
-                  {formatDateTime(item.pubDate)}
+                  {item.displayDate ?? formatDateTime(item.pubDate)}
                 </Text>
               ) : null}
               <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>

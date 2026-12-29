@@ -16,7 +16,7 @@ All backend endpoints, build, lint, and typecheck commands pass after the follow
 | Backend API | `http://localhost:4000/api` | `npm run dev --workspace=@lr/backend` |
 | Admin dashboard | `http://localhost:5173` | Vite dev server (not started this run) |
 | Mobile web (Expo) | `http://172.16.16.2:8081` | Static typecheck/lint only this run |
-| Admin credentials | `owner@example.com` / `ChangeMe123!` | Seeded admin |
+| Admin credentials | `owner@example.com` / `<redacted>` | Seeded admin |
 | Test customer | auto-generated per run | `test-customer-XXXX@example.com` with unique phone number |
 | Postgres | `postgres://postgres:postgres@localhost:5432/lrmain` | Container `lr-postgres` |
 

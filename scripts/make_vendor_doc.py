@@ -1,10 +1,13 @@
+import os
 import psycopg2
 from docx import Document
 from docx.shared import Pt, RGBColor
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
-DB = 'postgresql://postgres:ddfdskhkjdshlkfjhasdlkfjhadskljfhdskljfhdsklfjhadskljfbvdfvuy@db.okbolfpndeakmchpznmt.supabase.co:5432/postgres'
+DB = os.environ.get('SUPABASE_DB_URL') or os.environ.get('DATABASE_URL')
+if not DB:
+    raise RuntimeError('Set SUPABASE_DB_URL or DATABASE_URL before running this script')
 
 def add_hyperlink(paragraph, url, text):
     part = paragraph.part

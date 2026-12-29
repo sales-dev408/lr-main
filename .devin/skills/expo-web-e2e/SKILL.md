@@ -90,7 +90,7 @@ export default function IndexScreen() {
 
 ## Admin dashboard UI testing tips
 
-- Use the seeded admin `owner@example.com` / `ChangeMe123!`.
+- Use the seeded admin `owner@example.com` with the local `ADMIN_PASSWORD` value used when seeding; do not commit or reuse real credentials in test notes.
 - Chrome for Testing may show password-save bubbles; close them with `Esc` or `Tab` then `Return`, or launch with `--disable-features=PasswordManager` (this may not fully suppress the bubble).
 - Controlled React inputs do not update from `browser_console` DOM manipulation; type credentials through the UI or paste from the clipboard (`Set-Clipboard` + `ctrl+v`).
 - Special characters (`!`, `@`, `:`) may not be typed by `computer` `type`; use clipboard paste instead.

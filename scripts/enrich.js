@@ -3,7 +3,8 @@ const fs = require('fs');
 const records = JSON.parse(fs.readFileSync('out/unmatched.json', 'utf8'));
 const stops = JSON.parse(fs.readFileSync('out/db_stops.json', 'utf8'));
 
-const MAPBOX = 'pk.eyJ1Ijoic2FsZXMtZGV2MTIzIiwiYSI6ImNtc2kyYmJiOTA2d24yeG4xemxya3ZyNzYifQ.CynLROdxurBurDNpKJTfFQ';
+const MAPBOX = process.env.MAPBOX_ACCESS_TOKEN;
+if (!MAPBOX) throw new Error('Set MAPBOX_ACCESS_TOKEN before running this script');
 const stopCity = new Map(stops.map(s => [s.name, s.city]));
 
 // Well-known chain/brand domains (avoid searches where confident)

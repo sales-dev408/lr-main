@@ -16,7 +16,7 @@ function record(name, pass, detail = '') {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`);
 }
 
-async function req(method, path, { token, body, expectStatus } = {}) {
+async function req(method, path, { token, body } = {}) {
   const res = await fetch(BASE + path, {
     method,
     headers: {

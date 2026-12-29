@@ -2,14 +2,22 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { dbQuery } from '../db/pool.js';
 
-const adSchema = z.object({
+const adShape = {
+  slot: z.number().int().min(1).max(5).optional(),
+  image_url: z.string().min(1).optional(),
+  link_url: z.string().optional().nullable(),
+  active: z.boolean().optional(),
+};
+
+const adSchema = z.object(adShape).extend({
   slot: z.number().int().min(1).max(5),
   image_url: z.string().min(1),
-  link_url: z.string().optional().nullable(),
   active: z.boolean().default(true),
 });
 
-const adUpdateSchema = adSchema.partial();
+// PATCH must not inherit create-time defaults; otherwise every partial update
+// would silently reactivate the ad.
+const adUpdateSchema = z.object(adShape);
 
 export async function registerAdsRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/api/ads', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { getAdminAnalytics, listAdminVendors } from '../lib/api';
 import { Button, EmptyState, ErrorBanner, InfoCard, PageCard, Spinner } from '../components/Ui';
 import { BarChart } from '../components/Chart';
-import type { AdminAnalyticsResponse, CardSummary, VendorRecord } from '../lib/types';
+import type { AdminAnalyticsResponse, VendorRecord } from '../lib/types';
 
 export function OverviewPage() {
   const [analytics, setAnalytics] = useState<AdminAnalyticsResponse | null>(null);

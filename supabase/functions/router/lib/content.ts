@@ -26,7 +26,7 @@ export async function getContentBlock(id: string): Promise<ContentBlock | null> 
   return rows[0] ?? null;
 }
 
-export async function listContentBlocks(opts: { publishedOnly: boolean }): Promise<ContentBlock[]> {
+export function listContentBlocks(opts: { publishedOnly: boolean }): Promise<ContentBlock[]> {
   // Read via PostgREST: the direct pg connection dies mid-transfer on
   // multi-KB result sets from edge isolates (CONNECTION_CLOSED / 546).
   const params: Array<[string, string]> = [
@@ -176,7 +176,7 @@ export interface ThemeSettings {
   primaryGradient: [string, string];
   tabs: ThemeTab[];
   /** 'nba-allstar' flips the whole app + admin site to the basketball theme. */
-  mode?: 'nba-allstar';
+  mode?: 'nba-allstar' | null;
 }
 
 export const DEFAULT_THEME: ThemeSettings = {
@@ -195,7 +195,6 @@ export const DEFAULT_THEME: ThemeSettings = {
     { key: 'apartments', label: 'Apartments', color: '#f59e0b', gradient: ['#fbbf24', '#d97706'] },
     { key: 'real-estate', label: 'Real Estate', color: '#0d9488', gradient: ['#2dd4bf', '#0d9488'] },
     { key: 'discover', label: 'Discover Articles', color: '#0d9488', gradient: ['#2dd4bf', '#0d9488'] },
-    { key: 'az-events', label: 'Events Around Arizona', color: '#d97706', gradient: ['#fbbf24', '#d97706'] },
     { key: 'settings', label: 'Settings', color: '#57534e', gradient: ['#a8a29e', '#57534e'] },
     { key: 'notifications', label: 'Notifications', color: '#57534e', gradient: ['#a8a29e', '#57534e'] },
   ],
@@ -219,7 +218,6 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 }
 
 function mergeTabs(storedTabs: ThemeTab[] | undefined): ThemeTab[] {
-  const defaultsByKey = new Map(DEFAULT_THEME.tabs.map((tab) => [tab.key, tab]));
   const stored = Array.isArray(storedTabs) ? storedTabs : [];
   const storedByKey = new Map(stored.map((tab) => [tab.key, tab]));
   return DEFAULT_THEME.tabs.map((tab) => storedByKey.get(tab.key) ?? tab);

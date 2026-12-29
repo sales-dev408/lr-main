@@ -18,7 +18,7 @@ const PASS_COLUMNS = `id, user_id, serial_number, lookup_token, auth_token, card
 // Idempotently returns the user's single membership pass, creating the DB row
 // on first use. Called right after signup so a pass is auto-generated for every
 // user, and lazily whenever the pass is read.
-export async function ensureMembershipPass(userId: string, _opts?: { platform?: 'apple' | 'google' }): Promise<MembershipPass> {
+export function ensureMembershipPass(userId: string, _opts?: { platform?: 'apple' | 'google' }): Promise<MembershipPass> {
   return withDbClient(async (client) => {
     const membership = await getMembershipCardId(client);
 

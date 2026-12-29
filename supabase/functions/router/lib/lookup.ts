@@ -5,7 +5,7 @@ import type { CardRecord, DiscountRule } from './types.ts';
 // Discounts for a card via PostgREST: the membership card's discount list is
 // one row per vendor (~2.4k) — too big for the direct pg socket from edge
 // isolates.
-async function lookupDiscounts(cardId: string, vendorId?: string): Promise<DiscountRule[]> {
+function lookupDiscounts(cardId: string, vendorId?: string): Promise<DiscountRule[]> {
   const params: Array<[string, string]> = [
     ['select', '*'],
     ['card_id', `eq.${cardId}`],

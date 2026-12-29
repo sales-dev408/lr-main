@@ -1,7 +1,8 @@
 // Rebuild vendors/apartments/stops arrays from live tables and publish a new
 // snapshot version, preserving content/theme/events from the latest payload.
 const { Client } = require('pg');
-const DB = 'postgresql://postgres.okbolfpndeakmchpznmt:gfdsfgdfgsdrgeert@aws-1-us-east-2.pooler.supabase.com:5432/postgres';
+const DB = process.env.SUPABASE_DB_URL || process.env.DATABASE_URL;
+if (!DB) throw new Error('Set SUPABASE_DB_URL or DATABASE_URL before running this script');
 
 function humanDiscountLabel(type, value) {
   if (type === 'bogo') return 'BOGO';
