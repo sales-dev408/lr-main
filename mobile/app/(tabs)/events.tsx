@@ -45,13 +45,27 @@ function cityFromLocation(location: string): string | null {
   return trimmed.split('/')[0]?.trim() || trimmed;
 }
 
-function normalizeEventKey(title: string, pubDate: string | null): string {
-  const withoutTime = title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
-  const normalizedTitle = withoutTime.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  if (!pubDate) return `${normalizedTitle}:undated`;
+function normalizeEventText(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+function localDateKey(pubDate: string | null): string {
+  if (!pubDate) return 'undated';
+  if (DATE_ONLY_RE.test(pubDate)) return pubDate;
   const date = new Date(pubDate);
-  const day = Number.isNaN(date.getTime()) ? pubDate : date.toISOString().slice(0, 10);
-  return `${normalizedTitle}:${day}`;
+  if (Number.isNaN(date.getTime())) return pubDate;
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function looseEventKey(title: string, pubDate: string | null): string {
+  const withoutTime = title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
+  return `${normalizeEventText(withoutTime)}:${localDateKey(pubDate)}`;
+}
+
+function normalizeEventKey(title: string, pubDate: string | null, city?: string | null): string {
+  return `${looseEventKey(title, pubDate)}:${normalizeEventText(city ?? '')}`;
 }
 
 function getStatewideEvents(): RssEvent[] {
@@ -189,14 +203,45 @@ export default function EventsScreen() {
 
   const applyEvents = useCallback((data: RssEvent[]) => {
     // Merge feed/admin events with the statewide calendar without overwriting
-    // either source. Exact same-day duplicates prefer the dynamic feed copy.
-    const dynamicEvents = data.filter((e) => !isPastEvent(e));
-    const seen = new Set(dynamicEvents.map((event) => normalizeEventKey(event.title, event.pubDate)));
+    // either source. Matching statewide rows contribute date-range metadata to
+    // the dynamic copy; ambiguous same-title events at different venues stay separate.
+    const dynamicEvents = data.filter((e) => !isPastEvent(e)).map((event) => ({ ...event }));
+    const dynamicByExactKey = new Map<string, RssEvent>();
+    const unlocatedDynamicByLooseKey = new Map<string, RssEvent[]>();
+    for (const event of dynamicEvents) {
+      const exactKey = normalizeEventKey(event.title, event.pubDate, event.city);
+      if (!dynamicByExactKey.has(exactKey)) dynamicByExactKey.set(exactKey, event);
+      if (!event.city) {
+        const looseKey = looseEventKey(event.title, event.pubDate);
+        unlocatedDynamicByLooseKey.set(looseKey, [...(unlocatedDynamicByLooseKey.get(looseKey) ?? []), event]);
+      }
+    }
+
+    const statewideEvents = getStatewideEvents();
+    const statewideLooseCounts = new Map<string, number>();
+    for (const event of statewideEvents) {
+      const looseKey = looseEventKey(event.title, event.pubDate);
+      statewideLooseCounts.set(looseKey, (statewideLooseCounts.get(looseKey) ?? 0) + 1);
+    }
+
+    const seenStatewide = new Set<string>();
     const statewide: RssEvent[] = [];
-    for (const event of getStatewideEvents()) {
-      const key = normalizeEventKey(event.title, event.pubDate);
-      if (seen.has(key)) continue;
-      seen.add(key);
+    for (const event of statewideEvents) {
+      const exactKey = normalizeEventKey(event.title, event.pubDate, event.city);
+      const looseKey = looseEventKey(event.title, event.pubDate);
+      let match = dynamicByExactKey.get(exactKey);
+      if (!match && statewideLooseCounts.get(looseKey) === 1) {
+        const candidates = unlocatedDynamicByLooseKey.get(looseKey) ?? [];
+        if (candidates.length === 1) match = candidates[0];
+      }
+      if (match) {
+        if (!match.endDate && event.endDate) match.endDate = event.endDate;
+        if (!match.displayDate && event.displayDate) match.displayDate = event.displayDate;
+        if (!match.city && event.city) match.city = event.city;
+        continue;
+      }
+      if (seenStatewide.has(exactKey)) continue;
+      seenStatewide.add(exactKey);
       statewide.push(event);
     }
     setItems([...dynamicEvents, ...statewide].filter((e) => !isPastEvent(e)).sort(compareByTime));
