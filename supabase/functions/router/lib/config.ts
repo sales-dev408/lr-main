@@ -6,6 +6,7 @@ const envSchema = z.object({
   PGSSLMODE: z.enum(['disable', 'prefer', 'require']).default('disable'),
   JWT_SECRET: z.string().trim().optional(),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  APP_ENV: z.enum(['development', 'test', 'production']).default('production'),
   ADMIN_EMAIL: z.string().email().default('owner@example.com'),
   ADMIN_PASSWORD: z.string().trim().default(''),
   CAPTCHA_PROVIDER: z.string().trim().default(''),
@@ -64,8 +65,10 @@ const parsed = envSchema.parse(Deno.env.toObject());
 function requiredSecret(value: string | undefined, name: string): string {
   if (value && value.length >= 8) return value;
   if (value) throw new Error(`${name} must be at least 8 characters`);
-  if (Deno.env.get('ALLOW_INSECURE_DEV_SECRETS') === 'true') return `dev-${name.toLowerCase().replaceAll('_', '-')}`;
-  throw new Error(`${name} is required. Set it in the environment; insecure development secrets require ALLOW_INSECURE_DEV_SECRETS=true.`);
+  if (Deno.env.get('ALLOW_INSECURE_DEV_SECRETS') === 'true' && parsed.APP_ENV !== 'production') {
+    return `dev-${name.toLowerCase().replaceAll('_', '-')}`;
+  }
+  throw new Error(`${name} is required. Set it in the environment; insecure development secrets require APP_ENV=development or test and ALLOW_INSECURE_DEV_SECRETS=true.`);
 }
 
 export const config = {

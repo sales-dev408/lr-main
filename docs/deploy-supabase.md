@@ -68,8 +68,9 @@ Edge function (set with `supabase secrets set`):
   pooled string from Project Settings -> Database works well). `DATABASE_URL` is
   accepted as a fallback.
 - `PGSSLMODE=require`
-- `JWT_SECRET` — required; the function refuses to start without it unless
-  `ALLOW_INSECURE_DEV_SECRETS=true` is explicitly set for local development.
+- `JWT_SECRET` — required; the function refuses to start without it. For local
+  development only, a missing secret can use an insecure fallback when both
+  `APP_ENV=development` and `ALLOW_INSECURE_DEV_SECRETS=true` are set.
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — used only to bootstrap the first owner
   account when the admins table is empty. Use a strong unique password and
   rotate it after first sign-in.

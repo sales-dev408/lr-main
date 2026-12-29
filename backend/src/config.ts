@@ -55,8 +55,10 @@ const parsed = envSchema.parse(process.env);
 function requiredSecret(value: string | undefined, name: string): string {
   if (value && value.length >= 8) return value;
   if (value) throw new Error(`${name} must be at least 8 characters`);
-  if (process.env.ALLOW_INSECURE_DEV_SECRETS === 'true') return `dev-${name.toLowerCase().replaceAll('_', '-')}`;
-  throw new Error(`${name} is required. Set it in the environment; insecure development secrets require ALLOW_INSECURE_DEV_SECRETS=true.`);
+  if (process.env.ALLOW_INSECURE_DEV_SECRETS === 'true' && parsed.NODE_ENV !== 'production') {
+    return `dev-${name.toLowerCase().replaceAll('_', '-')}`;
+  }
+  throw new Error(`${name} is required. Set it in the environment; insecure development secrets require ALLOW_INSECURE_DEV_SECRETS=true outside production.`);
 }
 
 export const config = {
