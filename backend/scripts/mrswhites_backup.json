@@ -1,0 +1,38 @@
+[
+ {
+  "id": "195f3bc6-cfef-48b3-a31a-1e61a051a996",
+  "name": "Mrs. White's Golden Rule Cafe",
+  "address": "808 E Jefferson St, Phoenix, AZ 85034",
+  "category": "Soul food / Southern",
+  "cuisine": "soul food",
+  "website": null,
+  "phone": null
+ },
+ {
+  "id": "4702eabd-efed-455e-9c47-34c9dc40666e",
+  "name": "Mrs. White's Golden Rule Cafe",
+  "address": "808 E Jefferson St, Phoenix, AZ 85034",
+  "category": "Cafe, Coffee, & Tea",
+  "cuisine": "soul food",
+  "website": "https://www.mrswhitescafe.com/",
+  "phone": "602-262-9256"
+ },
+ {
+  "id": "49f1e015-f562-453e-91f7-bd613aa09354",
+  "name": "Lo-Lo's Chicken & Waffles",
+  "address": "1220 S Central Ave, Phoenix, AZ 85003",
+  "category": "Soul Food",
+  "cuisine": "soul food",
+  "website": "https://www.loloschickenandwaffles.com",
+  "phone": "(602) 340-1304"
+ },
+ {
+  "id": "8605590d-c5e8-49ad-9544-0bff0f49bf00",
+  "name": "Lo-Lo's Chicken & Waffles",
+  "address": "1220 S Central Ave, Phoenix, AZ 85004",
+  "category": "Soul Food",
+  "cuisine": "soul food",
+  "website": null,
+  "phone": null
+ }
+]
