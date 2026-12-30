@@ -13,7 +13,16 @@ import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { RssEvent } from '@/lib/types';
-import { DATE_ONLY_RE, endOfEventDate, parseEventDate } from '@/lib/eventDates';
+import {
+  DATE_ONLY_RE,
+  PHOENIX_TIME_ZONE,
+  addDateOnlyDays,
+  dateOnlyWeekday,
+  endOfEventDate,
+  nextPhoenixMonthDateKey,
+  parseEventDate,
+  phoenixDateKey,
+} from '@/lib/eventDates';
 
 type ViewMode = 'all' | 'day' | 'week' | 'month';
 
@@ -71,7 +80,7 @@ function getStatewideEvents(): RssEvent[] {
     month.events.map((event, index) => {
       const range = az.azEventRange(event.date, month.month);
       const inclusiveEnd = range ? new Date(range.end.getTime()) : null;
-      inclusiveEnd?.setHours(23, 59, 59, 999);
+      if (inclusiveEnd) inclusiveEnd.setTime(inclusiveEnd.getTime() + 24 * 60 * 60 * 1000 - 1);
       return {
         id: `az-${month.month}-${index}`,
         title: event.name,
@@ -98,9 +107,9 @@ function formatDateTime(iso: string | null | undefined) {
   if (Number.isNaN(d.getTime())) return iso;
   if (dateOnly) {
     // Date-only events (no specific time set): show just the date.
-    return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+    return d.toLocaleDateString([], { timeZone: PHOENIX_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric' });
   }
-  return d.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleString([], { timeZone: PHOENIX_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function formatEventDateLabel(item: RssEvent): string {
@@ -109,7 +118,7 @@ function formatEventDateLabel(item: RssEvent): string {
   if (item.sourceName === 'Arizona statewide calendar') return base;
   const date = parseEventDate(item.pubDate);
   if (Number.isNaN(date.getTime())) return base;
-  const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = date.toLocaleTimeString([], { timeZone: PHOENIX_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
   return base.includes(time) ? base : `${base} · ${time}`;
 }
 
@@ -143,20 +152,17 @@ function compareByTime(a: RssEvent, b: RssEvent): number {
 function filterByViewMode(events: RssEvent[], mode: ViewMode): RssEvent[] {
   if (mode === 'all') return events;
   
-  const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const endOfWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - now.getDay()));
-  const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
-  
+  const todayKey = phoenixDateKey(new Date());
+  const endOfDayKey = addDateOnlyDays(todayKey, 1);
+  const endOfWeekKey = addDateOnlyDays(todayKey, 7 - dateOnlyWeekday(todayKey));
+  const endOfMonthKey = nextPhoenixMonthDateKey(todayKey);
+
   return events.filter((event) => {
     if (!event.pubDate) return false;
-    const eventStart = parseEventDate(event.pubDate);
-    if (Number.isNaN(eventStart.getTime())) return false;
-    const eventEnd = event.endDate ? parseEventDate(event.endDate) : eventStart;
-    if (Number.isNaN(eventEnd.getTime())) return false;
-    const windowEnd = mode === 'day' ? endOfDay : mode === 'week' ? endOfWeek : endOfMonth;
-    return eventStart < windowEnd && eventEnd >= startOfDay;
+    const eventStartKey = phoenixDateKey(event.pubDate);
+    const eventEndKey = event.endDate ? phoenixDateKey(event.endDate) : eventStartKey;
+    const windowEndKey = mode === 'day' ? endOfDayKey : mode === 'week' ? endOfWeekKey : endOfMonthKey;
+    return eventStartKey < windowEndKey && eventEndKey >= todayKey;
   });
 }
 

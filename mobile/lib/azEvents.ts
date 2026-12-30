@@ -2,6 +2,14 @@
 // Statewide events beyond the light-rail cities, merged into the main
 // Events screen. Static curated content — no API.
 
+import {
+  addDateOnlyDays,
+  dateOnlyWeekday,
+  nextPhoenixMonthDateKey,
+  parseEventDate,
+  phoenixDateKey,
+} from './eventDates';
+
 export type AzAdmission = 'free' | 'paid' | 'mixed' | 'tbd';
 
 export interface AzEvent {
@@ -618,6 +626,11 @@ function parseMonthDay(text: string): { month: number; day: number } | null {
   return month === undefined ? null : { month, day: Number(match[2]) };
 }
 
+function azDate(year: number, monthIndex: number, day: number): Date {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return parseEventDate(`${year}-${pad(monthIndex + 1)}-${pad(day)}`);
+}
+
 export function azEventRange(date: string, monthTitle: string): { start: Date; end: Date } | null {
   const yearMatch = monthTitle.match(/\d{4}/);
   const sectionYear = yearMatch ? Number(yearMatch[0]) : new Date().getFullYear();
@@ -631,15 +644,15 @@ export function azEventRange(date: string, monthTitle: string): { start: Date; e
 
   const first = parseMonthDay(halves[0] ?? '');
   if (first) {
-    const start = new Date(sectionYear, first.month, first.day);
+    const start = azDate(sectionYear, first.month, first.day);
     let end = start;
     const secondRaw = (halves[1] ?? '').trim();
     if (secondRaw) {
       const second = parseMonthDay(secondRaw);
       if (second) {
-        end = new Date(second.month < first.month ? sectionYear + 1 : sectionYear, second.month, second.day);
+        end = azDate(second.month < first.month ? sectionYear + 1 : sectionYear, second.month, second.day);
       } else if (/^\d{1,2}$/.test(secondRaw)) {
-        end = new Date(sectionYear, first.month, Number(secondRaw));
+        end = azDate(sectionYear, first.month, Number(secondRaw));
       }
     }
     return { start, end };
@@ -652,7 +665,7 @@ export function azEventRange(date: string, monthTitle: string): { start: Date; e
   const month = named ?? sectionMonth;
   if (month < 0) return null;
   const year = sectionMonth >= 0 && month < sectionMonth ? sectionYear + 1 : sectionYear;
-  return { start: new Date(year, month, 1), end: new Date(year, month + 1, 0) };
+  return { start: azDate(year, month, 1), end: azDate(year, month + 1, 0) };
 }
 
 export type AzViewMode = 'all' | 'day' | 'week' | 'month';
@@ -663,12 +676,12 @@ export function azEventMatchesMode(event: AzEvent, monthTitle: string, mode: AzV
   if (mode === 'all') return true;
   const range = azEventRange(event.date, monthTitle);
   if (!range) return false;
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const windowEnd =
+  const todayKey = phoenixDateKey(now);
+  const windowEndKey =
     mode === 'day'
-      ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      ? addDateOnlyDays(todayKey, 1)
       : mode === 'week'
-        ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + (7 - now.getDay()))
-        : new Date(now.getFullYear(), now.getMonth() + 1, 0);
-  return range.start.getTime() < windowEnd.getTime() && range.end.getTime() >= startOfDay.getTime();
+        ? addDateOnlyDays(todayKey, 7 - dateOnlyWeekday(todayKey))
+        : nextPhoenixMonthDateKey(todayKey);
+  return phoenixDateKey(range.start) < windowEndKey && phoenixDateKey(range.end) >= todayKey;
 }
