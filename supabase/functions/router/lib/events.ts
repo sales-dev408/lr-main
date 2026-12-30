@@ -117,11 +117,10 @@ const ADMIN_EVENT_COLUMNS =
 function dateOnlyFromDb(value: string | Date | null): string | null {
   if (!value) return null;
   if (typeof value === 'string') return value.slice(0, 10);
-  // node-postgres parses SQL date values as local-midnight Date objects. Use
-  // local calendar fields rather than toISOString(), which shifts them a day
-  // behind in Phoenix and other negative-offset timezones.
+  // postgres.js parses SQL date values as UTC-midnight Date objects. Read the
+  // UTC calendar fields directly instead of converting through local time.
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  return `${value.getUTCFullYear()}-${pad(value.getUTCMonth() + 1)}-${pad(value.getUTCDate())}`;
 }
 
 function mapAdminEventRow(row: AdminEventRow): AdminEvent {
