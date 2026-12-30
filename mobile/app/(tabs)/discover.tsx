@@ -91,7 +91,7 @@ export default function DiscoverScreen() {
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ gap: 18, paddingBottom: 32, paddingTop: 4 }}>
-        <BrandHeader subtitle="Discover" />
+        <BrandHeader subtitle="Travel Articles" />
 
         <AdBanner slot={3} />
 

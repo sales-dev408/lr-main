@@ -16,7 +16,8 @@ import type { RssEvent } from '@/lib/types';
 
 type ViewMode = 'all' | 'day' | 'week' | 'month';
 
-const MIN_CARD_WIDTH = 280;
+const MIN_CARD_WIDTH = 340;
+const MAX_COLUMNS = 3;
 
 // Only admin-created events with no time-of-day set are emitted as a bare
 // `YYYY-MM-DD` string. RSS `pubDate` values (RFC-822, e.g.
@@ -205,10 +206,10 @@ export default function EventsScreen() {
   // user's text-size multiplier. Keeping this in sync prevents cards from
   // overflowing and overlapping horizontally.
   const screenPadding = Math.round(Math.min(24, Math.max(16, width * 0.05)) * effectiveScale);
-  const listPadding = 20;
-  // Account for both the Screen wrapper padding and the FlatList content padding.
-  const availableWidth = width - (screenPadding + listPadding) * 2;
-  const columns = Math.max(1, Math.floor(availableWidth / MIN_CARD_WIDTH));
+  // The Screen wrapper already pads the content; only subtract that padding so
+  // cards can use the full content width instead of being double-inset.
+  const availableWidth = width - screenPadding * 2;
+  const columns = Math.min(MAX_COLUMNS, Math.max(1, Math.floor(availableWidth / MIN_CARD_WIDTH)));
   const cardWidth = (availableWidth - gap * (columns - 1)) / columns;
 
   const applyEvents = useCallback((data: RssEvent[]) => {
@@ -539,7 +540,7 @@ export default function EventsScreen() {
         numColumns={columns}
         renderItem={renderItem}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={{ padding: listPadding, paddingBottom: 32, paddingTop: 4 }}
+        contentContainerStyle={{ paddingBottom: 32, paddingTop: 4 }}
         columnWrapperStyle={columns > 1 ? { gap } : undefined}
         initialNumToRender={8}
         maxToRenderPerBatch={8}

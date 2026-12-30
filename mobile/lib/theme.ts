@@ -182,7 +182,7 @@ export const NBA_ALLSTAR_THEME_SETTINGS: ThemeSettings = {
     { key: 'events', label: 'Events', color: '#e11d48', gradient: ['#fb7185', '#e11d48'] },
     { key: 'live', label: 'Train Times', color: '#4f46e5', gradient: ['#818cf8', '#4f46e5'] },
     { key: 'profile', label: 'Profile', color: '#57534e', gradient: ['#a8a29e', '#57534e'] },
-    { key: 'discover', label: 'Discover', color: '#0d9488', gradient: ['#2dd4bf', '#0d9488'] },
+    { key: 'discover', label: 'Travel Articles', color: '#0d9488', gradient: ['#2dd4bf', '#0d9488'] },
     { key: 'apartments', label: 'Apartments', color: '#f59e0b', gradient: ['#fbbf24', '#d97706'] },
   ],
 };
@@ -202,7 +202,7 @@ export const DEFAULT_THEME_SETTINGS: ThemeSettings = {
     { key: 'events', label: 'Events', color: '#e11d48', gradient: ['#fb7185', '#e11d48'] },
     { key: 'live', label: 'Train Times', color: '#4f46e5', gradient: ['#818cf8', '#4f46e5'] },
     { key: 'profile', label: 'Profile', color: '#57534e', gradient: ['#a8a29e', '#57534e'] },
-    { key: 'discover', label: 'Discover', color: '#0d9488', gradient: ['#2dd4bf', '#0d9488'] },
+    { key: 'discover', label: 'Travel Articles', color: '#0d9488', gradient: ['#2dd4bf', '#0d9488'] },
     { key: 'apartments', label: 'Apartments', color: '#f59e0b', gradient: ['#fbbf24', '#d97706'] },
   ],
 };

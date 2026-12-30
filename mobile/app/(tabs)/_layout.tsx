@@ -25,7 +25,7 @@ export default function TabLayout() {
         <Tabs.Screen name="hotels" options={{ title: 'Hotels' }} />
         <Tabs.Screen name="apartments" options={{ title: 'Apartments' }} />
         <Tabs.Screen name="real-estate" options={{ title: 'Real Estate' }} />
-        <Tabs.Screen name="discover" options={{ title: 'Discover Articles' }} />
+        <Tabs.Screen name="discover" options={{ title: 'Travel Articles' }} />
         <Tabs.Screen name="az-events" options={{ title: 'Events Around Arizona' }} />
         <Tabs.Screen name="settings" options={{ title: 'Settings' }} />
         <Tabs.Screen name="notifications" options={{ title: 'Notifications' }} />

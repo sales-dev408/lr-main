@@ -204,7 +204,7 @@ export default function HomeScreen() {
               <AppButton variant="secondary">Events across Arizona</AppButton>
             </Link>
             <Link href="/discover" asChild>
-              <AppButton variant="secondary">Discover</AppButton>
+              <AppButton variant="secondary">Travel Articles</AppButton>
             </Link>
             <Link href={"/settings" as never} asChild>
               <AppButton variant="secondary">Settings</AppButton>

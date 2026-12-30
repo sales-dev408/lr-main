@@ -43,7 +43,7 @@ const PRIMARY_ITEMS: NavItem[] = [
 ];
 
 const SECONDARY_ITEMS: NavItem[] = [
-  { key: 'discover', label: 'Discover Articles', icon: '✦', href: '/discover' },
+  { key: 'discover', label: 'Travel Articles', icon: '✦', href: '/discover' },
 ];
 
 // The Settings area groups the settings screen with the notification inbox.
