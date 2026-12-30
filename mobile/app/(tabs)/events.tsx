@@ -57,11 +57,8 @@ function normalizeEventText(value: string): string {
 function localDateKey(pubDate: string | null): string {
   if (!pubDate) return 'undated';
   if (DATE_ONLY_RE.test(pubDate)) return pubDate;
-  const date = parseEventDate(pubDate);
-  if (Number.isNaN(date.getTime())) return pubDate;
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
+  const key = phoenixDateKey(pubDate);
+  return key || pubDate;
 }
 
 function looseEventKey(title: string, pubDate: string | null): string {
