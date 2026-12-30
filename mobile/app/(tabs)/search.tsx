@@ -8,6 +8,7 @@ import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { AppState, ApartmentRecord, ContentBlock, RealEstateRecord, RssEvent, StopRecord, VendorListItem } from '@/lib/types';
+import { parseEventDate } from '@/lib/eventDates';
 
 type SearchRow =
   | { kind: 'vendor'; item: VendorListItem; score: number }
@@ -55,7 +56,7 @@ function excerpt(value: string | null | undefined, max = 120): string {
 
 function formatEventDate(value: string | null | undefined): string | null {
   if (!value) return null;
-  const date = new Date(value);
+  const date = parseEventDate(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }

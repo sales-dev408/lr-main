@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { createAdminEvent, deleteAdminEvent, fetchPublicEvents, fileToDataUrl, getEventsRssUrls, saveEventsRssUrls, updateAdminEvent, ApiError } from '../lib/api';
 import type { AdminEvent } from '../lib/types';
 import { Badge, Button, ErrorBanner, Input, PageCard, SuccessBanner, Textarea } from '../components/Ui';
+import { dateOnlyString, parseLocalDate } from '../lib/date';
 
 function normalizeUrl(url: string): string {
   const trimmed = url.trim();
@@ -57,8 +58,8 @@ function toDateOnly(value: string): string | undefined {
   if (!trimmed) return undefined;
   // Already YYYY-MM-DD?
   if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
-  const parsed = new Date(trimmed);
-  if (!isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  const parsed = parseLocalDate(trimmed);
+  if (!isNaN(parsed.getTime())) return dateOnlyString(parsed);
   return undefined;
 }
 
@@ -346,7 +347,7 @@ export function EventsPage() {
 
   function formatDate(date: string | null, time: string | null): string {
     if (!date) return 'No date';
-    const base = new Date(date).toLocaleDateString();
+    const base = parseLocalDate(date).toLocaleDateString();
     return time ? `${base} at ${time}` : base;
   }
 

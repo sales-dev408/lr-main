@@ -13,17 +13,12 @@ import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { RssEvent } from '@/lib/types';
+import { DATE_ONLY_RE, endOfEventDate, parseEventDate } from '@/lib/eventDates';
 
 type ViewMode = 'all' | 'day' | 'week' | 'month';
 
 const MIN_CARD_WIDTH = 340;
 const MAX_COLUMNS = 3;
-
-// Only admin-created events with no time-of-day set are emitted as a bare
-// `YYYY-MM-DD` string. RSS `pubDate` values (RFC-822, e.g.
-// "Mon, 06 Jan 2025 08:00:00 -0500") never match this and must be treated
-// as full date/times, not date-only strings.
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 type AzEventsModule = typeof import('@/lib/azEvents');
 
@@ -53,7 +48,7 @@ function normalizeEventText(value: string): string {
 function localDateKey(pubDate: string | null): string {
   if (!pubDate) return 'undated';
   if (DATE_ONLY_RE.test(pubDate)) return pubDate;
-  const date = new Date(pubDate);
+  const date = parseEventDate(pubDate);
   if (Number.isNaN(date.getTime())) return pubDate;
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -99,7 +94,7 @@ function getStatewideEvents(): RssEvent[] {
 function formatDateTime(iso: string | null | undefined) {
   if (!iso) return '';
   const dateOnly = DATE_ONLY_RE.test(iso);
-  const d = new Date(iso);
+  const d = parseEventDate(iso);
   if (Number.isNaN(d.getTime())) return iso;
   if (dateOnly) {
     // Date-only events (no specific time set): show just the date.
@@ -112,7 +107,7 @@ function formatEventDateLabel(item: RssEvent): string {
   const base = item.displayDate ?? formatDateTime(item.pubDate);
   if (!item.displayDate || !item.pubDate || DATE_ONLY_RE.test(item.pubDate)) return base;
   if (item.sourceName === 'Arizona statewide calendar') return base;
-  const date = new Date(item.pubDate);
+  const date = parseEventDate(item.pubDate);
   if (Number.isNaN(date.getTime())) return base;
   const time = date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return base.includes(time) ? base : `${base} · ${time}`;
@@ -127,15 +122,15 @@ function isPastEvent(item: RssEvent): boolean {
   }
   if (!item.pubDate) return false;
   const dateOnly = DATE_ONLY_RE.test(item.pubDate);
-  const d = new Date(dateOnly ? `${item.pubDate}T23:59:59` : item.pubDate);
+  const d = dateOnly ? endOfEventDate(item.pubDate) : parseEventDate(item.pubDate);
   if (Number.isNaN(d.getTime())) return false;
   return d.getTime() < Date.now();
 }
 
 // Soonest-first: events without a known date/time sort to the end.
 function compareByTime(a: RssEvent, b: RssEvent): number {
-  const aTime = a.pubDate ? new Date(a.pubDate).getTime() : NaN;
-  const bTime = b.pubDate ? new Date(b.pubDate).getTime() : NaN;
+  const aTime = a.pubDate ? parseEventDate(a.pubDate).getTime() : NaN;
+  const bTime = b.pubDate ? parseEventDate(b.pubDate).getTime() : NaN;
   const aValid = !Number.isNaN(aTime);
   const bValid = !Number.isNaN(bTime);
   if (aValid && bValid) return aTime - bTime;
@@ -156,9 +151,9 @@ function filterByViewMode(events: RssEvent[], mode: ViewMode): RssEvent[] {
   
   return events.filter((event) => {
     if (!event.pubDate) return false;
-    const eventStart = new Date(event.pubDate);
+    const eventStart = parseEventDate(event.pubDate);
     if (Number.isNaN(eventStart.getTime())) return false;
-    const eventEnd = event.endDate ? new Date(event.endDate) : eventStart;
+    const eventEnd = event.endDate ? parseEventDate(event.endDate) : eventStart;
     if (Number.isNaN(eventEnd.getTime())) return false;
     const windowEnd = mode === 'day' ? endOfDay : mode === 'week' ? endOfWeek : endOfMonth;
     return eventStart < windowEnd && eventEnd >= startOfDay;

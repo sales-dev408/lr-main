@@ -45,12 +45,29 @@ export interface AdminEvent {
   createdAt: string;
 }
 
+// Arizona does not observe daylight saving time, so event times are always
+// America/Phoenix local time at a fixed UTC-07:00 offset.
+const PHOENIX_OFFSET = '-07:00';
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const LOCAL_DATE_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
+
+function parseEventInstant(value: string): number {
+  const trimmed = value.trim();
+  if (DATE_ONLY_RE.test(trimmed)) {
+    return new Date(`${trimmed}T00:00:00${PHOENIX_OFFSET}`).getTime();
+  }
+  if (LOCAL_DATE_TIME_RE.test(trimmed)) {
+    return new Date(`${trimmed}${PHOENIX_OFFSET}`).getTime();
+  }
+  return new Date(trimmed).getTime();
+}
+
 // An event is considered "past" once its date (and time, when known) has
-// elapsed. Date-only events remain visible through the end of their day.
+// elapsed. Date-only events remain visible through the end of their Arizona day.
 function isEventPast(dateStr: string | null, timeStr?: string | null): boolean {
   if (!dateStr) return false;
   const timePart = timeStr && /^\d{1,2}:\d{2}/.test(timeStr) ? timeStr.slice(0, 5) : '23:59';
-  const d = new Date(`${dateStr.slice(0, 10)}T${timePart}:00`);
+  const d = new Date(`${dateStr.slice(0, 10)}T${timePart}:00${PHOENIX_OFFSET}`);
   if (Number.isNaN(d.getTime())) return false;
   return d.getTime() < Date.now();
 }
@@ -83,7 +100,7 @@ interface AdminEventRow {
   id: string;
   title: string;
   description: string | null;
-  event_date: string | null;
+  event_date: string | Date | null;
   event_time: string | null;
   image_url: string | null;
   city: string | null;
@@ -97,12 +114,22 @@ interface AdminEventRow {
 const ADMIN_EVENT_COLUMNS =
   'id, title, description, event_date, event_time, image_url, city, phone, event_link, sport, event_type, created_at';
 
+function dateOnlyFromDb(value: string | Date | null): string | null {
+  if (!value) return null;
+  if (typeof value === 'string') return value.slice(0, 10);
+  // node-postgres parses SQL date values as local-midnight Date objects. Use
+  // local calendar fields rather than toISOString(), which shifts them a day
+  // behind in Phoenix and other negative-offset timezones.
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
 function mapAdminEventRow(row: AdminEventRow): AdminEvent {
   return {
     id: row.id,
     title: row.title,
     description: row.description,
-    eventDate: row.event_date ? new Date(row.event_date).toISOString().slice(0, 10) : null,
+    eventDate: dateOnlyFromDb(row.event_date),
     eventTime: row.event_time,
     imageUrl: row.image_url,
     city: row.city,
@@ -292,8 +319,8 @@ async function fetchRssItems(url: string): Promise<RssEvent[]> {
 // the top; events without a known date sort to the bottom.
 function sortEventsByTime(events: RssEvent[]): RssEvent[] {
   return [...events].sort((a, b) => {
-    const aTime = a.pubDate ? new Date(a.pubDate).getTime() : NaN;
-    const bTime = b.pubDate ? new Date(b.pubDate).getTime() : NaN;
+    const aTime = a.pubDate ? parseEventInstant(a.pubDate) : NaN;
+    const bTime = b.pubDate ? parseEventInstant(b.pubDate) : NaN;
     const aValid = !Number.isNaN(aTime);
     const bValid = !Number.isNaN(bTime);
     if (aValid && bValid) return aTime - bTime;
@@ -324,7 +351,7 @@ export async function fetchPublicEvents(): Promise<RssEvent[]> {
   // whose full event date/time has passed so past events disappear everywhere.
   const upcomingRss = rssEvents.filter((event) => {
     if (!event.pubDate) return true;
-    const time = new Date(event.pubDate).getTime();
+    const time = parseEventInstant(event.pubDate);
     return Number.isNaN(time) || time >= Date.now();
   });
   const customEvents: RssEvent[] = adminEvents.map((event) => ({
@@ -337,7 +364,7 @@ export async function fetchPublicEvents(): Promise<RssEvent[]> {
     // the end of its day rather than expiring at midnight.
     pubDate: event.eventDate
       ? event.eventTime && /^\d{1,2}:\d{2}/.test(event.eventTime)
-        ? `${event.eventDate}T${event.eventTime.slice(0, 5)}:00`
+        ? `${event.eventDate}T${event.eventTime.slice(0, 5)}:00${PHOENIX_OFFSET}`
         : event.eventDate
       : null,
     sourceName: null,
