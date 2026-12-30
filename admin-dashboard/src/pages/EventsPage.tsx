@@ -53,11 +53,36 @@ function coerceString(value: unknown): string | undefined {
   return undefined;
 }
 
+const IMPORT_MONTHS: Record<string, number> = {
+  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4,
+  may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9,
+  september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+};
+
+function writtenDateOnly(value: string): string | undefined {
+  const monthPattern = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+  const monthFirst = new RegExp(`\\b(${monthPattern})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'i').exec(value);
+  const dayFirst = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${monthPattern})\\.?\\s+(\\d{4})\\b`, 'i').exec(value);
+  const match = monthFirst ?? dayFirst;
+  if (!match) return undefined;
+  const monthToken = monthFirst ? match[1]! : match[2]!;
+  const day = Number(monthFirst ? match[2] : match[1]);
+  const year = Number(match[3]);
+  const month = IMPORT_MONTHS[monthToken.replace(/\./g, '').toLowerCase()];
+  if (!month || day < 1 || day > 31) return undefined;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(day)}`;
+}
+
 function toDateOnly(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
   // Already YYYY-MM-DD?
   if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+  // Bulk imports are calendar dates, not instants. Keep the date written in
+  // formats such as RFC strings instead of converting their timezone first.
+  const written = writtenDateOnly(trimmed);
+  if (written) return written;
   const parsed = parseLocalDate(trimmed);
   if (!isNaN(parsed.getTime())) return dateOnlyString(parsed);
   return undefined;
