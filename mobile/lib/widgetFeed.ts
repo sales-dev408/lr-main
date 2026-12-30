@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { ExtensionStorage } from '@bacons/apple-targets';
 import { TEAM_SCHEDULES, formatEventDate, upcomingEvents } from './teamSchedules';
 import { AZ_EVENT_MONTHS, AZ_ADMISSION_LABELS, azEventRange } from './azEvents';
+import { phoenixDateKey } from './eventDates';
 import type { AppState, VendorListItem } from './types';
 
 const APP_GROUP = 'group.com.lightraildeals.app';
@@ -66,12 +67,11 @@ function gameItems(limit: number): WidgetItem[] {
 }
 
 function eventItems(limit: number): WidgetItem[] {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const todayKey = phoenixDateKey(new Date());
   const upcoming = AZ_EVENT_MONTHS.flatMap((m) =>
     m.events.map((event) => ({ event, range: azEventRange(event.date, m.month) })),
   )
-    .filter((entry) => entry.range !== null && entry.range.end.getTime() >= today.getTime())
+    .filter((entry) => entry.range !== null && phoenixDateKey(entry.range.end) >= todayKey)
     .sort((a, b) => a.range!.start.getTime() - b.range!.start.getTime());
   return upcoming.slice(0, limit).map(({ event }) => ({
     kind: 'event' as const,
