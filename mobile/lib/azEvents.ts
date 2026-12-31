@@ -202,8 +202,6 @@ export const AZ_EVENT_MONTHS: AzMonth[] = [
     ['Dec. 28', 'Phoenix Suns vs. Golden State Warriors — 6:00 PM', 'Phoenix', 'NBA', 'paid', 'https://www.nba.com/suns'],
     ['Dec. 29', "ASU Men's Basketball vs. Southern Illinois — 7:00 PM", 'Tempe', 'College Basketball', 'paid', 'https://thesundevils.com'],
     ['Dec. 30', 'Fiesta Bowl', 'Glendale / State Farm Stadium', 'College Football', 'paid', 'https://www.fiestabowl.org'],
-    ['Dec. 30', 'Phoenix Suns vs. Philadelphia 76ers — 6:00 PM', 'Phoenix', 'NBA', 'paid', 'https://www.nba.com/suns'],
-    ['Dec. 31', 'Phoenix Suns vs. New York Knicks — 6:00 PM', 'Phoenix', 'NBA', 'tbd', 'https://www.nba.com/suns'],
     ['Dec. 31', "New Year's Eve Gala: Havana Nights", 'Phoenix / Arizona Biltmore', 'Holiday', 'paid', 'https://www.arizonabiltmore.com'],
     ['Dec. 31', 'Whiskey Row Boot Drop', 'Prescott', 'Holiday', 'mixed', 'https://www.prescott.org'],
     ['December', 'Holiday events / performances', 'Scottsdale Arts', 'Performing Arts', 'paid', 'https://scottsdalearts.org'],

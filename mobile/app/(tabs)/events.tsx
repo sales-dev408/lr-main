@@ -61,9 +61,74 @@ function localDateKey(pubDate: string | null): string {
   return key || pubDate;
 }
 
+function stripTrailingEventTime(title: string): string {
+  return title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
+}
+
 function looseEventKey(title: string, pubDate: string | null): string {
-  const withoutTime = title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
-  return `${normalizeEventText(withoutTime)}:${localDateKey(pubDate)}`;
+  return `${normalizeEventText(stripTrailingEventTime(title))}:${localDateKey(pubDate)}`;
+}
+
+const GENERIC_EVENT_TOKENS = new Set([
+  'the', 'a', 'an', 'and', 'with', 'at', 'in', 'of', 'for', 'to', 'from', 'on',
+  'nye', 'new', 'year', 'years', 'eve', 'holiday', 'party', 'celebration', 'show',
+  'concert', 'live', 'dinner', 'special', 'event', 'events', 'annual', 'phoenix', 'arizona', 'az',
+]);
+
+function significantEventTokens(text: string): Set<string> {
+  const canonical = text
+    .replace(/new\s+year(?:'|’)s\s+eve/gi, 'nye')
+    .replace(/new\s+year(?:'|’)s\s+day/gi, 'nyd');
+  return new Set(
+    normalizeEventText(canonical)
+      .split(' ')
+      .filter((token) => token.length > 1 && !/^\d+$/.test(token) && !GENERIC_EVENT_TOKENS.has(token)),
+  );
+}
+
+function eventLocationText(event: RssEvent): string {
+  const description = event.description ?? '';
+  const explicit = /(?:^|\n)Location:\s*([^\n]+)/i.exec(description);
+  if (explicit) return explicit[1] ?? '';
+  if (event.sourceName === 'Arizona statewide calendar') return description.split('·')[0]?.trim() ?? '';
+  return '';
+}
+
+interface EventMatchSignature {
+  titleTokens: Set<string>;
+  allTokens: Set<string>;
+}
+
+function eventMatchSignature(event: RssEvent): EventMatchSignature {
+  const title = stripTrailingEventTime(event.title);
+  return {
+    titleTokens: significantEventTokens(title),
+    allTokens: significantEventTokens(`${title} ${eventLocationText(event)}`),
+  };
+}
+
+function intersectTokens(a: Set<string>, b: Set<string>): Set<string> {
+  return new Set([...a].filter((token) => b.has(token)));
+}
+
+// Dynamic admin/RSS rows and curated statewide rows often describe the same
+// event with slightly different titles ("Emo Nite Phoenix" vs. "Emo Nite –
+// The Van Buren"). Compare distinctive title words first, then use venue text
+// only when a title word also appears in the other row so same-venue but
+// unrelated events do not collapse into each other.
+function crossSourceEventScore(dynamicEvent: RssEvent, statewideEvent: RssEvent, dynamicSignature: EventMatchSignature, statewideSignature: EventMatchSignature): number {
+  if (!dynamicEvent.pubDate || !statewideEvent.pubDate) return 0;
+  if (phoenixDateKey(dynamicEvent.pubDate) !== phoenixDateKey(statewideEvent.pubDate)) return 0;
+
+  const titleOverlap = intersectTokens(dynamicSignature.titleTokens, statewideSignature.titleTokens);
+  const titleContainment = titleOverlap.size / Math.max(1, Math.min(dynamicSignature.titleTokens.size, statewideSignature.titleTokens.size));
+  if (titleOverlap.size >= 2 && titleContainment >= 0.5) return 2 + titleContainment;
+
+  const allOverlap = intersectTokens(dynamicSignature.allTokens, statewideSignature.allTokens);
+  const dynamicTitleInStatewide = intersectTokens(dynamicSignature.titleTokens, statewideSignature.allTokens);
+  const allContainment = allOverlap.size / Math.max(1, Math.min(dynamicSignature.allTokens.size, statewideSignature.allTokens.size));
+  if (dynamicTitleInStatewide.size > 0 && allOverlap.size >= 3 && allContainment >= 0.6) return allContainment;
+  return 0;
 }
 
 function normalizeEventKey(title: string, pubDate: string | null, city?: string | null): string {
@@ -232,6 +297,8 @@ export default function EventsScreen() {
       const looseKey = looseEventKey(event.title, event.pubDate);
       statewideLooseCounts.set(looseKey, (statewideLooseCounts.get(looseKey) ?? 0) + 1);
     }
+    const dynamicSignatures = new Map(dynamicEvents.map((event) => [event, eventMatchSignature(event)]));
+    const statewideSignatures = new Map(statewideEvents.map((event) => [event, eventMatchSignature(event)]));
 
     const seenStatewide = new Set<string>();
     const statewide: RssEvent[] = [];
@@ -242,6 +309,17 @@ export default function EventsScreen() {
       if (!match && statewideLooseCounts.get(looseKey) === 1) {
         const candidates = unlocatedDynamicByLooseKey.get(looseKey) ?? [];
         if (candidates.length === 1) match = candidates[0];
+      }
+      if (!match) {
+        let bestScore = 0;
+        const statewideSignature = statewideSignatures.get(event)!;
+        for (const candidate of dynamicEvents) {
+          const score = crossSourceEventScore(candidate, event, dynamicSignatures.get(candidate)!, statewideSignature);
+          if (score > bestScore) {
+            bestScore = score;
+            match = candidate;
+          }
+        }
       }
       if (match) {
         if (!match.endDate && event.endDate) match.endDate = event.endDate;
