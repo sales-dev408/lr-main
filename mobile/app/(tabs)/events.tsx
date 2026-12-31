@@ -97,18 +97,25 @@ function eventLocationText(event: RssEvent): string {
 interface EventMatchSignature {
   titleTokens: Set<string>;
   allTokens: Set<string>;
+  locationTokens: Set<string>;
 }
 
 function eventMatchSignature(event: RssEvent): EventMatchSignature {
   const title = stripTrailingEventTime(event.title);
+  const location = eventLocationText(event);
   return {
     titleTokens: significantEventTokens(title),
-    allTokens: significantEventTokens(`${title} ${eventLocationText(event)}`),
+    allTokens: significantEventTokens(`${title} ${location}`),
+    locationTokens: significantEventTokens(location),
   };
 }
 
 function intersectTokens(a: Set<string>, b: Set<string>): Set<string> {
   return new Set([...a].filter((token) => b.has(token)));
+}
+
+function subtractTokens(tokens: Set<string>, excluded: Set<string>): Set<string> {
+  return new Set([...tokens].filter((token) => !excluded.has(token)));
 }
 
 // Dynamic admin/RSS rows and curated statewide rows often describe the same
@@ -119,15 +126,22 @@ function intersectTokens(a: Set<string>, b: Set<string>): Set<string> {
 function crossSourceEventScore(dynamicEvent: RssEvent, statewideEvent: RssEvent, dynamicSignature: EventMatchSignature, statewideSignature: EventMatchSignature): number {
   if (!dynamicEvent.pubDate || !statewideEvent.pubDate) return 0;
   if (phoenixDateKey(dynamicEvent.pubDate) !== phoenixDateKey(statewideEvent.pubDate)) return 0;
+  const dynamicCity = normalizeEventText(dynamicEvent.city ?? '');
+  const statewideCity = normalizeEventText(statewideEvent.city ?? '');
+  if (dynamicCity && statewideCity && dynamicCity !== statewideCity) return 0;
+  const dynamicLocation = normalizeEventText(eventLocationText(dynamicEvent));
+  if (!dynamicCity && statewideCity && dynamicLocation && !dynamicLocation.includes(statewideCity)) return 0;
 
-  const titleOverlap = intersectTokens(dynamicSignature.titleTokens, statewideSignature.titleTokens);
+  const venueTokens = new Set([...dynamicSignature.locationTokens, ...statewideSignature.locationTokens]);
+  const titleOverlap = subtractTokens(intersectTokens(dynamicSignature.titleTokens, statewideSignature.titleTokens), venueTokens);
   const titleContainment = titleOverlap.size / Math.max(1, Math.min(dynamicSignature.titleTokens.size, statewideSignature.titleTokens.size));
   if (titleOverlap.size >= 2 && titleContainment >= 0.5) return 2 + titleContainment;
 
   const allOverlap = intersectTokens(dynamicSignature.allTokens, statewideSignature.allTokens);
-  const dynamicTitleInStatewide = intersectTokens(dynamicSignature.titleTokens, statewideSignature.allTokens);
+  const dynamicTitleInStatewide = subtractTokens(intersectTokens(dynamicSignature.titleTokens, statewideSignature.allTokens), venueTokens);
+  const statewideTitleInDynamic = subtractTokens(intersectTokens(statewideSignature.titleTokens, dynamicSignature.allTokens), venueTokens);
   const allContainment = allOverlap.size / Math.max(1, Math.min(dynamicSignature.allTokens.size, statewideSignature.allTokens.size));
-  if (dynamicTitleInStatewide.size > 0 && allOverlap.size >= 3 && allContainment >= 0.6) return allContainment;
+  if ((dynamicTitleInStatewide.size > 0 || statewideTitleInDynamic.size > 0) && allOverlap.size >= 3 && allContainment >= 0.6) return allContainment;
   return 0;
 }
 
