@@ -339,6 +339,8 @@ export default function EventsScreen() {
         if (!match.endDate && event.endDate) match.endDate = event.endDate;
         if (!match.displayDate && event.displayDate) match.displayDate = event.displayDate;
         if (!match.city && event.city) match.city = event.city;
+        if (!match.eventType && event.eventType) match.eventType = event.eventType;
+        if (!match.sport && event.sport) match.sport = event.sport;
         continue;
       }
       if (seenStatewide.has(exactKey)) continue;
