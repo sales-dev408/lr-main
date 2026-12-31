@@ -110,7 +110,7 @@ function explicitLocationCity(location: string): string | null {
   const commaParts = location.split(',').map((part) => part.trim()).filter(Boolean);
   if (commaParts.length < 2) return null;
   const last = commaParts[commaParts.length - 1]!;
-  if (/^(az|arizona)$/i.test(last) && commaParts.length >= 3) return commaParts[commaParts.length - 2] ?? null;
+  if (/^(az|arizona)$/i.test(last)) return commaParts[commaParts.length - 2] ?? null;
   return last;
 }
 
@@ -177,6 +177,7 @@ function crossSourceEventScore(dynamicEvent: RssEvent, statewideEvent: RssEvent,
 
   const hasDistinctiveTitleEvidence = distinctiveTitleOverlap.size > 0;
   const hasRepeatedGenericTitleEvidence = nonVenueTitleOverlap.size >= 2;
+  if (distinctiveTitleOverlap.size < 2 && !hasVenueEvidence) return 0;
   if (!hasDistinctiveTitleEvidence && !(hasRepeatedGenericTitleEvidence && hasVenueEvidence)) return 0;
 
   let score = 0;
