@@ -61,9 +61,132 @@ function localDateKey(pubDate: string | null): string {
   return key || pubDate;
 }
 
+function stripTrailingEventTime(title: string): string {
+  return title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
+}
+
 function looseEventKey(title: string, pubDate: string | null): string {
-  const withoutTime = title.replace(/(?:\s*[—–-]\s*)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?|noon)$/i, '').trim();
-  return `${normalizeEventText(withoutTime)}:${localDateKey(pubDate)}`;
+  return `${normalizeEventText(stripTrailingEventTime(title))}:${localDateKey(pubDate)}`;
+}
+
+const GENERIC_EVENT_TOKENS = new Set([
+  'the', 'a', 'an', 'and', 'with', 'at', 'in', 'of', 'for', 'to', 'from', 'on',
+  'nye', 'new', 'year', 'years', 'eve', 'holiday', 'party', 'celebration', 'show',
+  'concert', 'live', 'dinner', 'special', 'event', 'events', 'annual', 'phoenix', 'arizona', 'az',
+]);
+
+function eventTokens(text: string): Set<string> {
+  const canonical = text
+    .replace(/new\s+year(?:'|’)s\s+eve/gi, 'nye')
+    .replace(/new\s+year(?:'|’)s\s+day/gi, 'nyd');
+  return new Set(
+    normalizeEventText(canonical)
+      .split(' ')
+      .filter((token) => token.length > 1 && !/^\d+$/.test(token)),
+  );
+}
+
+function significantEventTokens(text: string): Set<string> {
+  return new Set([...eventTokens(text)].filter((token) => !GENERIC_EVENT_TOKENS.has(token)));
+}
+
+function eventLocationText(event: RssEvent): string {
+  const description = event.description ?? '';
+  const explicit = /(?:^|\n)Location:\s*([^\n]+)/i.exec(description);
+  if (explicit) return explicit[1] ?? '';
+  if (event.sourceName === 'Arizona statewide calendar') return description.split('·')[0]?.trim() ?? '';
+  return '';
+}
+
+const GENERIC_LOCATION_TOKENS = new Set(['theater', 'theatre', 'center', 'hall', 'arena', 'civic', 'convention']);
+
+function locationEventTokens(text: string): Set<string> {
+  return new Set([...significantEventTokens(text)].filter((token) => !GENERIC_LOCATION_TOKENS.has(token)));
+}
+
+function explicitLocationCity(location: string): string | null {
+  const slashCity = location.split('/')[0]?.trim();
+  if (slashCity && location.includes('/')) return slashCity;
+  const commaParts = location.split(',').map((part) => part.trim()).filter(Boolean);
+  if (commaParts.length < 2) return null;
+  const last = commaParts[commaParts.length - 1]!;
+  if (/^(az|arizona)$/i.test(last) && commaParts.length >= 3) return commaParts[commaParts.length - 2] ?? null;
+  return last;
+}
+
+function compatibleCityNames(a: string, b: string): boolean {
+  if (!a || !b || a === b) return true;
+  return a.startsWith(`${b} `) || b.startsWith(`${a} `);
+}
+
+interface EventMatchSignature {
+  titleTokens: Set<string>;
+  distinctiveTitleTokens: Set<string>;
+  allTokens: Set<string>;
+  locationTokens: Set<string>;
+}
+
+function eventMatchSignature(event: RssEvent): EventMatchSignature {
+  const title = stripTrailingEventTime(event.title);
+  const location = eventLocationText(event);
+  const titleTokens = eventTokens(title);
+  const locationTokens = locationEventTokens(location);
+  return {
+    titleTokens,
+    distinctiveTitleTokens: significantEventTokens(title),
+    allTokens: new Set([...titleTokens, ...locationTokens]),
+    locationTokens,
+  };
+}
+
+function intersectTokens(a: Set<string>, b: Set<string>): Set<string> {
+  return new Set([...a].filter((token) => b.has(token)));
+}
+
+function subtractTokens(tokens: Set<string>, excluded: Set<string>): Set<string> {
+  return new Set([...tokens].filter((token) => !excluded.has(token)));
+}
+
+// Dynamic admin/RSS rows and curated statewide rows often describe the same
+// event with slightly different titles ("Emo Nite Phoenix" vs. "Emo Nite –
+// The Van Buren"). Title words are the primary evidence; venue and city text
+// can support or disambiguate a match, but venue overlap alone is not enough
+// for unrelated shows at the same venue.
+function crossSourceEventScore(dynamicEvent: RssEvent, statewideEvent: RssEvent, dynamicSignature: EventMatchSignature, statewideSignature: EventMatchSignature, requireLocationEvidence = false): number {
+  if (!dynamicEvent.pubDate || !statewideEvent.pubDate) return 0;
+  if (phoenixDateKey(dynamicEvent.pubDate) !== phoenixDateKey(statewideEvent.pubDate)) return 0;
+
+  const dynamicLocationText = eventLocationText(dynamicEvent);
+  const statewideLocationText = eventLocationText(statewideEvent);
+  const dynamicCity = normalizeEventText(dynamicEvent.city ?? explicitLocationCity(dynamicLocationText) ?? '');
+  const statewideCity = normalizeEventText(statewideEvent.city ?? explicitLocationCity(statewideLocationText) ?? '');
+  if (!compatibleCityNames(dynamicCity, statewideCity)) return 0;
+
+  const venueTokens = new Set([...dynamicSignature.locationTokens, ...statewideSignature.locationTokens]);
+  const titleOverlap = intersectTokens(dynamicSignature.titleTokens, statewideSignature.titleTokens);
+  const nonVenueTitleOverlap = subtractTokens(titleOverlap, venueTokens);
+  const distinctiveTitleOverlap = subtractTokens(intersectTokens(dynamicSignature.distinctiveTitleTokens, statewideSignature.distinctiveTitleTokens), venueTokens);
+  const venueEvidenceTokens = new Set([
+    ...intersectTokens(dynamicSignature.titleTokens, statewideSignature.locationTokens),
+    ...intersectTokens(statewideSignature.titleTokens, dynamicSignature.locationTokens),
+    ...intersectTokens(dynamicSignature.locationTokens, statewideSignature.locationTokens),
+  ]);
+  const hasVenueEvidence = venueEvidenceTokens.size > 0;
+  const hasCityEvidence = !!(dynamicCity && statewideCity);
+  if (requireLocationEvidence && !hasVenueEvidence && !hasCityEvidence) return 0;
+
+  const hasDistinctiveTitleEvidence = distinctiveTitleOverlap.size > 0;
+  const hasRepeatedGenericTitleEvidence = nonVenueTitleOverlap.size >= 2;
+  if (!hasDistinctiveTitleEvidence && !(hasRepeatedGenericTitleEvidence && hasVenueEvidence)) return 0;
+
+  let score = 0;
+  const titleContainment = titleOverlap.size / Math.max(1, Math.min(dynamicSignature.titleTokens.size, statewideSignature.titleTokens.size));
+  if (titleOverlap.size >= 2 && titleContainment >= 0.5) score = 2 + titleContainment;
+
+  const allOverlap = intersectTokens(dynamicSignature.allTokens, statewideSignature.allTokens);
+  const allContainment = allOverlap.size / Math.max(1, Math.min(dynamicSignature.allTokens.size, statewideSignature.allTokens.size));
+  if (allOverlap.size >= 3 && allContainment >= 0.6) score = Math.max(score, allContainment);
+  return score > 0 && hasVenueEvidence ? score + 0.25 : score;
 }
 
 function normalizeEventKey(title: string, pubDate: string | null, city?: string | null): string {
@@ -232,6 +355,8 @@ export default function EventsScreen() {
       const looseKey = looseEventKey(event.title, event.pubDate);
       statewideLooseCounts.set(looseKey, (statewideLooseCounts.get(looseKey) ?? 0) + 1);
     }
+    const dynamicSignatures = new Map(dynamicEvents.map((event) => [event, eventMatchSignature(event)]));
+    const statewideSignatures = new Map(statewideEvents.map((event) => [event, eventMatchSignature(event)]));
 
     const seenStatewide = new Set<string>();
     const statewide: RssEvent[] = [];
@@ -243,10 +368,23 @@ export default function EventsScreen() {
         const candidates = unlocatedDynamicByLooseKey.get(looseKey) ?? [];
         if (candidates.length === 1) match = candidates[0];
       }
+      if (!match) {
+        let bestScore = 0;
+        const statewideSignature = statewideSignatures.get(event)!;
+        for (const candidate of dynamicEvents) {
+          const score = crossSourceEventScore(candidate, event, dynamicSignatures.get(candidate)!, statewideSignature, (statewideLooseCounts.get(looseKey) ?? 0) > 1);
+          if (score > bestScore) {
+            bestScore = score;
+            match = candidate;
+          }
+        }
+      }
       if (match) {
         if (!match.endDate && event.endDate) match.endDate = event.endDate;
         if (!match.displayDate && event.displayDate) match.displayDate = event.displayDate;
         if (!match.city && event.city) match.city = event.city;
+        if (!match.eventType && event.eventType) match.eventType = event.eventType;
+        if (!match.sport && event.sport) match.sport = event.sport;
         continue;
       }
       if (seenStatewide.has(exactKey)) continue;
