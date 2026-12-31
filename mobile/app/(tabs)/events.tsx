@@ -177,6 +177,7 @@ function crossSourceEventScore(dynamicEvent: RssEvent, statewideEvent: RssEvent,
 
   const hasDistinctiveTitleEvidence = distinctiveTitleOverlap.size > 0;
   const hasRepeatedGenericTitleEvidence = nonVenueTitleOverlap.size >= 2;
+  if (distinctiveTitleOverlap.size < 2 && !hasVenueEvidence) return 0;
   if (!hasDistinctiveTitleEvidence && !(hasRepeatedGenericTitleEvidence && hasVenueEvidence)) return 0;
 
   let score = 0;
