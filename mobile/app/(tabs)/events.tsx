@@ -264,6 +264,16 @@ function cityFromVenue(venue?: string): string | null {
   return /\b(Phoenix|Tempe|Glendale|Tucson|Scottsdale|Mesa|Chandler|Gilbert|Peoria|Flagstaff)\b/i.exec(venue)?.[1] ?? null;
 }
 
+function sportsEventCity(teamId: string, event: TeamScheduleEvent): string | null {
+  const venueCity = cityFromVenue(event.venue);
+  if (venueCity) return venueCity;
+  if (!/^vs\.?\s/i.test(event.title)) return null;
+  // Neutral-site events often use 'vs.' while naming an out-of-town venue.
+  // Only use the team's home city when the venue is empty or a local arena name.
+  if (event.venue?.includes(',')) return null;
+  return TEAM_HOME_CITY[teamId] ?? null;
+}
+
 function teamMentions(text: string, teamId: string): boolean {
   const aliases: Record<string, string[]> = {
     asu: ['asu', 'arizona state', 'sun devils'],
@@ -320,7 +330,7 @@ function getSportsScheduleEvents(): RssEvent[] {
           displayDate: schedulesModule.formatEventDate(event),
           sourceName: 'Arizona sports schedules',
           imageUrl: null,
-          city: cityFromVenue(event.venue) ?? (/^vs\.?\s/i.test(event.title) ? TEAM_HOME_CITY[team.id] ?? null : null),
+          city: sportsEventCity(team.id, event),
           sport: event.sport ?? DEFAULT_TEAM_SPORT[team.id] ?? 'Sports',
           eventType: 'Sports',
         },
