@@ -208,8 +208,12 @@ function normalizeEventKey(title: string, pubDate: string | null, city?: string 
   return `${looseEventKey(title, pubDate)}:${normalizeEventText(city ?? '')}`;
 }
 
+function sameNormalizedEventTitle(a: string, b: string): boolean {
+  return normalizeEventText(stripTrailingEventTime(a)) === normalizeEventText(stripTrailingEventTime(b));
+}
+
 function curatedDateCorrection(dynamicEvent: RssEvent, statewideEvent: RssEvent): boolean {
-  if (normalizeEventText(stripTrailingEventTime(dynamicEvent.title)) !== normalizeEventText(stripTrailingEventTime(statewideEvent.title))) return false;
+  if (!sameNormalizedEventTitle(dynamicEvent.title, statewideEvent.title)) return false;
   // Only correct exact-title, single-day curated rows. Nearby dates in a
   // multi-day run can be distinct performances rather than data-entry typos.
   if (!/^\s*[a-z]+\.?\s+\d{1,2}\s*$/i.test(statewideEvent.displayDate ?? '')) return false;
@@ -224,6 +228,18 @@ function curatedDateCorrection(dynamicEvent: RssEvent, statewideEvent: RssEvent)
 
 function curatedDateKey(event: RssEvent): string | null {
   return event.pubDate ? phoenixDateKey(event.pubDate) || null : null;
+}
+
+function hasAdjacentStatewideTitle(events: RssEvent[], event: RssEvent): boolean {
+  const day = curatedDateKey(event);
+  if (!day) return false;
+  const time = parseEventDate(day).getTime();
+  return events.some((other) => {
+    if (other === event || !sameNormalizedEventTitle(other.title, event.title)) return false;
+    const otherDay = curatedDateKey(other);
+    if (!otherDay) return false;
+    return Math.abs(parseEventDate(otherDay).getTime() - time) <= 2 * DAY_MS;
+  });
 }
 
 const DEFAULT_TEAM_SPORT: Record<string, string> = {
@@ -551,7 +567,9 @@ export default function EventsScreen() {
         const candidates = unlocatedDynamicByLooseKey.get(looseKey) ?? [];
         if (candidates.length === 1) match = candidates[0];
       }
-      if (!match) {
+      // Adjacent same-name curated rows can be distinct games or performances,
+      // so neither one is safe to use as a date-correction authority.
+      if (!match && !hasAdjacentStatewideTitle(statewideEvents, event)) {
         const correctionCandidates = dynamicEvents.filter((candidate) => curatedDateCorrection(candidate, event));
         if (correctionCandidates.length === 1) match = correctionCandidates[0];
       }
