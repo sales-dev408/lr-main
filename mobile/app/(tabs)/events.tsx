@@ -316,7 +316,7 @@ function getSportsScheduleEvents(): RssEvent[] {
           description: [event.venue, event.note, team.name].filter(Boolean).join(' · ') || null,
           link: team.url,
           pubDate: scheduleDateTime(event.date, event.time),
-          endDate: event.endDate ? endOfEventDate(event.endDate).toISOString() : null,
+          endDate: endOfEventDate(event.endDate ?? event.date).toISOString(),
           displayDate: schedulesModule.formatEventDate(event),
           sourceName: 'Arizona sports schedules',
           imageUrl: null,
