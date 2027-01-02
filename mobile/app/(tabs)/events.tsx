@@ -13,6 +13,7 @@ import { searchScore } from '@/lib/search';
 import { useThemeColors } from '@/lib/useThemeColors';
 import { useDynamicType } from '@/lib/dynamicType';
 import type { RssEvent } from '@/lib/types';
+import type { TeamScheduleEvent } from '@/lib/teamSchedules';
 import {
   DATE_ONLY_RE,
   PHOENIX_TIME_ZONE,
@@ -28,11 +29,15 @@ type ViewMode = 'all' | 'day' | 'week' | 'month';
 
 const MIN_CARD_WIDTH = 340;
 const MAX_COLUMNS = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type AzEventsModule = typeof import('@/lib/azEvents');
+type TeamSchedulesModule = typeof import('@/lib/teamSchedules');
 
 let azEventsModuleCache: AzEventsModule | null = null;
+let teamSchedulesModuleCache: TeamSchedulesModule | null = null;
 let statewideEventsCache: RssEvent[] | null = null;
+let sportsEventsCache: RssEvent[] | null = null;
 
 function getAzEventsModule(): AzEventsModule {
   if (!azEventsModuleCache) {
@@ -41,6 +46,15 @@ function getAzEventsModule(): AzEventsModule {
     azEventsModuleCache = require('@/lib/azEvents') as AzEventsModule;
   }
   return azEventsModuleCache;
+}
+
+function getTeamSchedulesModule(): TeamSchedulesModule {
+  if (!teamSchedulesModuleCache) {
+    // Keep the sports schedule bundle out of the initial Events tab evaluation.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    teamSchedulesModuleCache = require('@/lib/teamSchedules') as TeamSchedulesModule;
+  }
+  return teamSchedulesModuleCache;
 }
 
 function cityFromLocation(location: string): string | null {
@@ -194,11 +208,135 @@ function normalizeEventKey(title: string, pubDate: string | null, city?: string 
   return `${looseEventKey(title, pubDate)}:${normalizeEventText(city ?? '')}`;
 }
 
+function curatedDateCorrection(dynamicEvent: RssEvent, statewideEvent: RssEvent): boolean {
+  if (normalizeEventText(stripTrailingEventTime(dynamicEvent.title)) !== normalizeEventText(stripTrailingEventTime(statewideEvent.title))) return false;
+  // Only correct exact-title, single-day curated rows. Nearby dates in a
+  // multi-day run can be distinct performances rather than data-entry typos.
+  if (!/^\s*[a-z]+\.?\s+\d{1,2}\s*$/i.test(statewideEvent.displayDate ?? '')) return false;
+  if (!dynamicEvent.pubDate || !statewideEvent.pubDate || !DATE_ONLY_RE.test(dynamicEvent.pubDate)) return false;
+  const dynamicDay = phoenixDateKey(dynamicEvent.pubDate);
+  const statewideDay = phoenixDateKey(statewideEvent.pubDate);
+  if (!dynamicDay || !statewideDay) return false;
+  const dynamicTime = parseEventDate(dynamicDay).getTime();
+  const statewideTime = parseEventDate(statewideDay).getTime();
+  return Math.abs(dynamicTime - statewideTime) <= DAY_MS;
+}
+
+function curatedDateKey(event: RssEvent): string | null {
+  return event.pubDate ? phoenixDateKey(event.pubDate) || null : null;
+}
+
+const DEFAULT_TEAM_SPORT: Record<string, string> = {
+  suns: 'Basketball',
+  rising: 'Soccer',
+  cardinals: 'Football',
+  dbacks: 'Baseball',
+};
+
+const TEAM_HOME_CITY: Record<string, string> = {
+  asu: 'Tempe',
+  ua: 'Tucson',
+  gcu: 'Phoenix',
+  suns: 'Phoenix',
+  rising: 'Phoenix',
+  cardinals: 'Glendale',
+  dbacks: 'Phoenix',
+};
+
+const TEAM_EVENT_TITLE_RE = /^(?:phoenix suns\b|arizona cardinals\b|phoenix rising\b|asu\b|arizona state\b|gcu\b|grand canyon\b|arizona wildcats\b|arizona (?:men's|women's|men's\/women's|football|basketball)\b)/i;
+const SPORTS_CATEGORY_RE = /nba|nfl|sports?|basketball|football|hockey|baseball|softball|soccer|swimming|diving|tennis|golf|gymnastics|wrestling|lacrosse|water polo|volleyball/i;
+
+function coveredBySportsTab(title: string, category: string): boolean {
+  return TEAM_EVENT_TITLE_RE.test(title) && SPORTS_CATEGORY_RE.test(category);
+}
+
+function scheduleDateTime(date: string, time?: string): string {
+  if (!time) return date;
+  const match = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(time.trim());
+  if (!match) return date;
+  let hour = Number(match[1]) % 12;
+  if (match[3]!.toUpperCase() === 'PM') hour += 12;
+  return `${date}T${String(hour).padStart(2, '0')}:${match[2]}:00`;
+}
+
+function cityFromVenue(venue?: string): string | null {
+  if (!venue) return null;
+  return /\b(Phoenix|Tempe|Glendale|Tucson|Scottsdale|Mesa|Chandler|Gilbert|Peoria|Flagstaff)\b/i.exec(venue)?.[1] ?? null;
+}
+
+function teamMentions(text: string, teamId: string): boolean {
+  const aliases: Record<string, string[]> = {
+    asu: ['asu', 'arizona state', 'sun devils'],
+    ua: ['arizona', 'wildcats'],
+    gcu: ['gcu', 'grand canyon', 'antelopes'],
+    suns: ['suns'],
+    rising: ['rising'],
+    cardinals: ['cardinals'],
+    dbacks: ['d backs', 'diamondbacks'],
+  };
+  const padded = ` ${normalizeEventText(text)} `;
+  return (aliases[teamId] ?? []).some((alias) => padded.includes(` ${alias} `));
+}
+
+function sameSportsEvent(
+  aTeam: string,
+  aEvent: { date: string; time?: string; sport?: string; title: string; venue?: string },
+  bTeam: string,
+  bEvent: { date: string; time?: string; sport?: string; title: string; venue?: string },
+): boolean {
+  if (aEvent.date !== bEvent.date) return false;
+  if ((aEvent.sport ?? DEFAULT_TEAM_SPORT[aTeam]) !== (bEvent.sport ?? DEFAULT_TEAM_SPORT[bTeam])) return false;
+  if (aEvent.time && bEvent.time && aEvent.time !== bEvent.time) return false;
+  const aText = `${aEvent.title} ${aEvent.venue ?? ''}`;
+  const bText = `${bEvent.title} ${bEvent.venue ?? ''}`;
+  return teamMentions(aText, bTeam) && teamMentions(bText, aTeam);
+}
+
+function getSportsScheduleEvents(): RssEvent[] {
+  if (sportsEventsCache) return sportsEventsCache;
+  const schedulesModule = getTeamSchedulesModule();
+  const accepted: Array<{ teamId: string; event: TeamScheduleEvent; item: RssEvent }> = [];
+
+  for (const team of schedulesModule.TEAM_SCHEDULES) {
+    team.events.forEach((event, index) => {
+      const duplicate = accepted.some((existing) =>
+        existing.teamId !== team.id && sameSportsEvent(existing.teamId, existing.event, team.id, event),
+      );
+      if (duplicate) return;
+
+      const schoolLabel = team.id === 'asu' ? 'ASU' : team.id === 'ua' ? 'Arizona' : team.id === 'gcu' ? 'GCU' : team.name;
+      const sportLabel = event.sport ? `${schoolLabel} ${event.sport}` : team.name;
+      const title = /^(?:vs\.?|at)\s/i.test(event.title) ? `${sportLabel} ${event.title}` : `${sportLabel}: ${event.title}`;
+      accepted.push({
+        teamId: team.id,
+        event,
+        item: {
+          id: `sports-${team.id}-${event.date}-${index}`,
+          title,
+          description: [event.venue, event.note, team.name].filter(Boolean).join(' · ') || null,
+          link: team.url,
+          pubDate: scheduleDateTime(event.date, event.time),
+          endDate: event.endDate ? endOfEventDate(event.endDate).toISOString() : null,
+          displayDate: schedulesModule.formatEventDate(event),
+          sourceName: 'Arizona sports schedules',
+          imageUrl: null,
+          city: cityFromVenue(event.venue) ?? (/^vs\.?\s/i.test(event.title) ? TEAM_HOME_CITY[team.id] ?? null : null),
+          sport: event.sport ?? DEFAULT_TEAM_SPORT[team.id] ?? 'Sports',
+          eventType: 'Sports',
+        },
+      });
+    });
+  }
+
+  sportsEventsCache = accepted.map(({ item }) => item);
+  return sportsEventsCache;
+}
+
 function getStatewideEvents(): RssEvent[] {
   if (statewideEventsCache) return statewideEventsCache;
   const az = getAzEventsModule();
   statewideEventsCache = az.AZ_EVENT_MONTHS.flatMap((month) =>
-    month.events.map((event, index) => {
+    month.events.filter((event) => !coveredBySportsTab(event.name, event.category)).map((event, index) => {
       const range = az.azEventRange(event.date, month.month);
       const inclusiveEnd = range ? new Date(range.end.getTime()) : null;
       if (inclusiveEnd) inclusiveEnd.setTime(inclusiveEnd.getTime() + 24 * 60 * 60 * 1000 - 1);
@@ -257,15 +395,48 @@ function isPastEvent(item: RssEvent): boolean {
   return d.getTime() < Date.now();
 }
 
-// Soonest-first: events without a known date/time sort to the end.
+const VAGUE_EVENT_DATE_RE = /\b(?:tbd|tba|unknown|undated|ongoing|tentative|daily|weekly|weekdays?|weekends?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?)\b/i;
+const BARE_MONTH_EVENT_DATE_RE = /^\s*(?:january|february|march|april|may|june|july|august|september|october|november|december)\s*$/i;
+
+function eventDateSpecificity(item: RssEvent): number {
+  if (!item.pubDate) return 4;
+  const startTime = parseEventDate(item.pubDate).getTime();
+  if (Number.isNaN(startTime)) return 4;
+
+  const displayDate = item.displayDate ?? '';
+  if (VAGUE_EVENT_DATE_RE.test(displayDate) || BARE_MONTH_EVENT_DATE_RE.test(displayDate)) return 3;
+  if (!displayDate && /\b(?:every|each)\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b|\bongoing\b/i.test(item.title)) return 3;
+
+  const endTime = item.endDate ? parseEventDate(item.endDate).getTime() : NaN;
+  if (!Number.isNaN(endTime) && endTime - startTime > 31 * DAY_MS) return 2;
+
+  return 0;
+}
+
+function hasSpecificClockTime(item: RssEvent): boolean {
+  return item.sourceName !== 'Arizona statewide calendar' && !!item.pubDate && !DATE_ONLY_RE.test(item.pubDate);
+}
+
+// Specific dated events first, then long-running bounded listings, vague or
+// recurring dates, and finally unknown/unparsable dates. Within the same day,
+// rows with a real start time come before date-only rows.
 function compareByTime(a: RssEvent, b: RssEvent): number {
+  const rankDelta = eventDateSpecificity(a) - eventDateSpecificity(b);
+  if (rankDelta) return rankDelta;
   const aTime = a.pubDate ? parseEventDate(a.pubDate).getTime() : NaN;
   const bTime = b.pubDate ? parseEventDate(b.pubDate).getTime() : NaN;
   const aValid = !Number.isNaN(aTime);
   const bValid = !Number.isNaN(bTime);
-  if (aValid && bValid) return aTime - bTime;
-  if (aValid) return -1;
-  if (bValid) return 1;
+  if (aValid && bValid) {
+    const aDay = phoenixDateKey(a.pubDate!);
+    const bDay = phoenixDateKey(b.pubDate!);
+    if (aDay !== bDay) return aDay.localeCompare(bDay);
+    const timeSpecificDelta = Number(hasSpecificClockTime(b)) - Number(hasSpecificClockTime(a));
+    if (timeSpecificDelta) return timeSpecificDelta;
+    if (aTime !== bTime) return aTime - bTime;
+  } else if (aValid !== bValid) {
+    return aValid ? -1 : 1;
+  }
   return a.title.localeCompare(b.title);
 }
 
@@ -338,7 +509,8 @@ export default function EventsScreen() {
     // Merge feed/admin events with the statewide calendar without overwriting
     // either source. Matching statewide rows contribute date-range metadata to
     // the dynamic copy; ambiguous same-title events at different venues stay separate.
-    const dynamicEvents = data.filter((e) => !isPastEvent(e)).map((event) => ({ ...event }));
+    const dynamicEvents = data.map((event) => ({ ...event }));
+    const sportsEvents = getSportsScheduleEvents().filter((e) => !isPastEvent(e)).map((event) => ({ ...event }));
     const dynamicByExactKey = new Map<string, RssEvent>();
     const unlocatedDynamicByLooseKey = new Map<string, RssEvent[]>();
     for (const event of dynamicEvents) {
@@ -370,6 +542,10 @@ export default function EventsScreen() {
         if (candidates.length === 1) match = candidates[0];
       }
       if (!match) {
+        const correctionCandidates = dynamicEvents.filter((candidate) => curatedDateCorrection(candidate, event));
+        if (correctionCandidates.length === 1) match = correctionCandidates[0];
+      }
+      if (!match) {
         let bestScore = 0;
         const statewideSignature = statewideSignatures.get(event)!;
         for (const candidate of dynamicEvents) {
@@ -381,6 +557,9 @@ export default function EventsScreen() {
         }
       }
       if (match) {
+        // Curated statewide rows are date-checked; use them to repair adjacent-day
+        // date typos in date-only admin/RSS rows.
+        if (curatedDateCorrection(match, event)) match.pubDate = curatedDateKey(event) ?? match.pubDate;
         if (!match.endDate && event.endDate) match.endDate = event.endDate;
         if (!match.displayDate && event.displayDate) match.displayDate = event.displayDate;
         if (!match.city && event.city) match.city = event.city;
@@ -392,7 +571,7 @@ export default function EventsScreen() {
       seenStatewide.add(exactKey);
       statewide.push(event);
     }
-    setItems([...dynamicEvents, ...statewide].filter((e) => !isPastEvent(e)).sort(compareByTime));
+    setItems([...dynamicEvents, ...sportsEvents, ...statewide].filter((e) => !isPastEvent(e)).sort(compareByTime));
   }, []);
 
   const load = useCallback(async () => {
@@ -507,7 +686,7 @@ export default function EventsScreen() {
   const header = useMemo(
     () => (
       <View style={{ gap: 14, paddingBottom: 12 }}>
-        <BrandHeader subtitle="Events · local listings & statewide Arizona calendar" />
+        <BrandHeader subtitle="Events · local, statewide & Arizona sports" />
         <GlassCard>
           <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: 8, marginBottom: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
